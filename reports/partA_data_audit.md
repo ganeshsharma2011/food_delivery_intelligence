@@ -107,3 +107,65 @@
 | Completeness | Missing values and text NA | 1432 | Steps 1-2 |
 | Consistency | Date formats, city spelling/case, text order values | 4574 | Steps 2-3 |
 | Timeliness | Timestamps outside 2026-01-01 to 2026-04-30 window | 0 | Step 3 / validation |
+
+# 6. Hypothesis Testing (Training Set Only)
+
+## 6a. Weather Normality Check (Shapiro-Wilk, n=500 per group, seed=42)
+| Group | Statistic | p-value | Normal (p >= 0.05) |
+|---|---:|---:|---|
+| clear | 0.9658 | 2.1747e-09 | False |
+| rain | 0.9823 | 9.2317e-06 | False |
+
+- **Test choice:** Since normality is `False`, use **Mann-Whitney U & Kruskal-Wallis**.
+
+
+## 6b. Clear vs Rain Delivery Time Test
+- **Test:** Mann-Whitney U test
+- **H0:** Mean delivery times are equal for clear and rain weather.
+- **H1:** Mean delivery times differ between clear and rain weather.
+- **Statistic:** `5216525.0000` | **p-value:** `3.2699e-65` | **Significance level:** `0.05`
+- **Decision:** Reject H0: rainy weather has significantly different delivery times than clear weather, so ETA estimates must adjust upward during rain.
+
+
+## 6c. Five-City Delivery Time Test
+- **Test:** Kruskal-Wallis test
+- **H0:** Delivery-time distributions are equal across all five cities.
+- **H1:** At least one city differs in delivery-time distribution.
+- **Statistic:** `2.9936` | **p-value:** `5.5890e-01` | **Significance level:** `0.05`
+- **Decision:** Fail to reject H0: delivery-time distributions do not differ significantly across the five cities, meaning city-level differences are minor compared to distance and weather.
+
+
+## 6d. Payment Mode vs Cancellation Independence Test
+- **Test:** Chi-square test of independence
+- **H0:** Payment mode and cancellation are independent.
+- **H1:** Payment mode and cancellation are associated.
+- **Statistic:** `182.2249` | **p-value:** `2.9172e-39` | **Significance level:** `0.05`
+- **Decision:** Reject H0: payment mode and cancellation are significantly associated, though observational association alone does not prove that payment mode causes cancellation because customer behaviour or promos may confound both.
+
+### Observed Frequencies
+
+| payment_mode | cancelled=0 | cancelled=1 |
+| --- | --- | --- |
+| card | 1841 | 96 |
+| cod | 1574 | 247 |
+| upi | 4653 | 245 |
+| wallet | 874 | 38 |
+
+### Expected Frequencies
+
+| payment_mode | cancelled=0 | cancelled=1 |
+| --- | --- | --- |
+| card | 1810.27 | 126.73 |
+| cod | 1701.86 | 119.14 |
+| upi | 4577.54 | 320.46 |
+| wallet | 852.33 | 59.67 |
+
+
+## 6e. 95% Confidence Interval for Mean Delivery Time
+- **Sample size (n):** 9,568 | **Mean (x̄):** `53.9166` min | **Std (s):** `14.5575` min
+- **95% CI:** `[53.6249, 54.2083]` min
+- **Interpretation:** If we repeated this sampling process many times, 95% of the intervals built this way would contain the true population mean delivery time.
+
+## 6f. Type I and Type II Error Interpretation (Weather Test)
+- **Type I Error (False Positive): Concluding that clear and rainy weather have different delivery times when no real difference exists.**
+- **Type II Error (False Negative): Failing to detect a real difference in delivery times between clear and rainy weather.**
