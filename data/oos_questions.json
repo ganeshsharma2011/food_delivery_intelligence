@@ -1,0 +1,34 @@
+[
+  {
+    "question": "Can the delivery partner wait outside until I finish a meeting?",
+    "scope": "near"
+  },
+  {
+    "question": "Can I change the delivery address after the rider has picked up my order?",
+    "scope": "near"
+  },
+  {
+    "question": "How much compensation do you pay when a meal arrives cold?",
+    "scope": "near"
+  },
+  {
+    "question": "Can one food order be delivered to two different addresses?",
+    "scope": "near"
+  },
+  {
+    "question": "What is the current exchange rate between INR and USD?",
+    "scope": "far"
+  },
+  {
+    "question": "Which country won the 2018 FIFA World Cup?",
+    "scope": "far"
+  },
+  {
+    "question": "What is the capital city of Peru?",
+    "scope": "far"
+  },
+  {
+    "question": "How do I repair a leaking kitchen tap?",
+    "scope": "far"
+  }
+]

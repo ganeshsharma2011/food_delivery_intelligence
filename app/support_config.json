@@ -1,0 +1,35 @@
+{
+  "retriever": "Re-ranked",
+  "threshold": 0.25,
+  "retrieval_metrics": {
+    "Dense": {
+      "hit_rate_at_3": 0.8125,
+      "mrr": 0.8104166666666667
+    },
+    "BM25": {
+      "hit_rate_at_3": 0.75,
+      "mrr": 0.6223958333333334
+    },
+    "Hybrid": {
+      "hit_rate_at_3": 0.875,
+      "mrr": 0.7439236111111112
+    },
+    "Re-ranked": {
+      "hit_rate_at_3": 0.875,
+      "mrr": 0.8619791666666666
+    }
+  },
+  "embedding_backend": {
+    "name": "minilm",
+    "reason": "MiniLM sentence embeddings loaded successfully",
+    "model": "sentence-transformers/all-MiniLM-L6-v2",
+    "dimension": 384,
+    "validation": {
+      "finite_values": true,
+      "unit_normalized": true
+    }
+  },
+  "allow_list_domains": [
+    "support.example.com"
+  ]
+}
