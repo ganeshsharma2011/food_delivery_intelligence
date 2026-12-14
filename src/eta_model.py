@@ -12,6 +12,7 @@ import sys  # Lets direct execution find the repository package
 import joblib  # Saves and reloads the final model pipeline
 import numpy as np  # Calculates ranks, errors, and importance values
 import pandas as pd  # Reads source data and writes result tables
+from sklearn.base import clone
 from sklearn.dummy import DummyRegressor  # Creates the training-mean baseline
 from sklearn.ensemble import RandomForestRegressor  # Trains the requested forest model
 from sklearn.inspection import permutation_importance  # Measures feature importance by shuffling values
@@ -26,7 +27,10 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # Finds 
 if ROOT_DIR not in sys.path:  # Checks whether direct execution can find the project package
     sys.path.insert(0, ROOT_DIR)  # Adds the project root for src imports
 
-from src.features import CATEGORICAL_FEATURES, FEATURE_COLUMNS, NUMERIC_FEATURES, compute_restaurant_freq, parse_order_timestamps  # Reuses Commit 6 features
+from src.features import (
+    CATEGORICAL_FEATURES, FEATURE_COLUMNS, NUMERIC_FEATURES,
+    build_eta_framing_report, compute_restaurant_freq, parse_order_timestamps, validate_feature_outputs,
+)
 from src.model_preprocessing import build_model_pipeline, build_preprocessor  # Reuses the approved preprocessing pipeline
 
 TRAIN_PATH = os.path.join(ROOT_DIR, "data", "train.csv")  # Points to the original training split
@@ -57,7 +61,7 @@ DATA_TEMPLATE = (  # Holds the observed data split details
 )  # Ends the data section template
 FEATURE_TEMPLATE = (  # Holds the feature pipeline details
     """### 3. Feature Engineering Pipeline Integration
-The saved pipeline begins with the existing `build_features` FunctionTransformer, training-only restaurant counts, and the existing imputation, scaling, and one-hot encoding steps. The feature output remains {feature_count} columns ({numeric_count} numeric and {categorical_count} categorical); the training frequency map contains {restaurant_count} restaurant IDs.
+The saved pipeline begins with `build_features` inside a FunctionTransformer and embeds counts for {restaurant_count} restaurant IDs. The counts use the full training CSV because they are target-independent. Imputation, scaling and one-hot encoding are fitted within each development CV fold or development fit, and refitted on all training rows for the selected model. The feature output has {feature_count} columns ({numeric_count} numeric and {categorical_count} categorical).
 """
 )  # Ends the feature section template
 BASELINE_TEMPLATE = (  # Holds baseline metric placeholders
@@ -76,7 +80,7 @@ The three largest coefficients by absolute value are listed below. Numeric coeff
 )  # Ends the linear model section template
 KNN_TEMPLATE = (  # Holds KNN results
     """### 6. KNN Results and Selected k
-The selected value of k is {best_k}; its validation RMSE is {rmse:.3f}, MAE is {mae:.3f}, and R² is {r2:.3f}.
+The selected value of k is {best_k}, which had the lowest mean five-fold CV RMSE with scaled numeric features. Its validation RMSE is {rmse:.3f}, MAE is {mae:.3f}, and R² is {r2:.3f}.
 {knn_table}
 """
 )  # Ends the KNN section template
@@ -95,14 +99,14 @@ For a one-hot feature, a zero coefficient means the fitted model estimates no di
 )  # Ends the Lasso analysis template
 RANK_TEMPLATE = (  # Holds the design-matrix rank result
     """### 9. Linear Design-Matrix Rank Check
-Development design-matrix rank: {rank} of {columns} columns, including the intercept. The matrix contained no missing values after preprocessing.
+The full-training design matrix has {rows:,} rows and {columns} columns including the intercept. Rank is {rank}/{columns}, so the columns are linearly independent. This diagnostic uses only training data and does not supply preprocessing to cross-validation or the development fits.
 """
 )  # Ends the rank section template
 FOREST_TEMPLATE = (  # Holds Random Forest results
     """### 10. Random Forest Results and OOB Comparison
 Validation RMSE: {rmse:.3f}; MAE: {mae:.3f}; R²: {r2:.3f}; five-fold CV RMSE: {cv_mean:.3f} ± {cv_std:.3f}.
 OOB R²: {oob:.3f}; estimators: {estimators}; maximum depth: {depth}; minimum leaf size: {leaf}.
-OOB R² estimates performance from training rows left out of individual bootstrap samples; validation R² uses the separate 20% ETA validation set.
+OOB R² uses development rows left out of individual bootstrap samples. Validation R² uses the separate 20% holdout. Validation R² minus OOB R² is {r2_gap:+.4f}, which shows how closely the two estimates agree on this split.
 """
 )  # Ends the forest results template
 IMPORTANCE_TEMPLATE = (  # Holds the two feature-importance tables
@@ -141,13 +145,13 @@ Selected model: **{model}** with parameters `{params}`. It was chosen using deve
 )  # Ends the selection section template
 TEST_TEMPLATE = (  # Holds final test metrics
     """### 17. Final Test Metrics
-After selection, the complete pipeline was refit on all original training data. Final test RMSE: {rmse:.3f}; MAE: {mae:.3f}; R²: {r2:.3f}.
-Reporting-only baseline test RMSE: {baseline_rmse:.3f}, using the development-training mean. The selected model reduced test RMSE by {rmse_reduction:.1f}% versus this baseline; test results did not influence selection.
+The selected full-training pipeline achieved test RMSE {rmse:.6f} min, MAE {mae:.6f} min, and R² {r2:.6f}.
+The reporting baseline predicts the full-training mean of {train_mean:.6f} min and has test RMSE {baseline_rmse:.6f} min. The model reduced RMSE by {rmse_reduction:.2f}% ({target_result} the 30% target). Test results are used for final reporting.
 """
 )  # Ends the test results template
 RESIDUAL_TEMPLATE = (  # Holds overall test residual results
     """### 18. Test Residual Analysis
-Residual is actual delivery time minus predicted delivery time. Mean residual: {mean:.3f} minutes; residual standard deviation: {std:.3f}; test RMSE: {rmse:.3f}; test MAE: {mae:.3f}.
+Residual is actual delivery time minus predicted delivery time. Mean residual is {mean:.6f} min, sample residual standard deviation (ddof=1) is {std:.6f} min, test RMSE is {rmse:.3f} min, and test MAE is {mae:.3f} min.
 """
 )  # Ends the residual template
 CITY_TEMPLATE = (  # Holds city-level test results
@@ -165,12 +169,14 @@ INTERPRETATION_TEMPLATE = (  # Holds business interpretation and model limitatio
     """### 21. Business Interpretation and Limitations
 A typical ETA prediction is approximately {mae:.2f} minutes away from the actual delivery time. The least reliable distance segment is {weakest_segment}; error spread {error_pattern}.
 
-Limitations: The model learns from historical records and may be less reliable when weather, traffic, rider availability, or restaurant operations change. The least reliable segment has larger observed errors, so its ETA should be monitored carefully to avoid overconfident estimates.
+Show a wider ETA window for the segments with larger errors, especially when distance is missing. The model learns from historical records and may be less reliable when weather, traffic, rider availability, or restaurant operations change. Orders in the least reliable segment have larger observed errors, which limits the precision of an ETA for those orders.
 """
 )  # Ends the interpretation template
 ARTIFACT_TEMPLATE = (  # Holds saved pipeline details and its safety note
     """### Saved Model Pipeline
-File: `models/eta_pipeline.joblib`; size: {size_mb:.3f} MB; SHA-256: `{model_hash}`. The saved pipeline was reloaded and its sample predictions matched the original pipeline.
+File: `models/eta_pipeline.joblib`. Size: {size_bytes:,} bytes (limit 25 MB). SHA-256: `{model_hash}`.
+
+{reload_evidence}
 
 Joblib files can execute code when loaded. Load model files only from trusted sources.
 """
@@ -225,10 +231,12 @@ def calculate_design_rank(values):  # Measures the linear design matrix includin
     return rank, design.shape[1]  # Returns rank and total columns
 
 
-def check_linear_rank(state):  # Fits the linear preprocessing pipeline on development data only
+def check_linear_rank(state):  # Checks the full training design separately from development fits
     preprocessor = build_preprocessor(state["freq_counts"], drop_first=True)  # Creates the linear feature pipeline
-    values = preprocessor.fit_transform(state["development"])  # Learns preprocessing from development data only
-    state["rank"] = calculate_design_rank(values)  # Stores the rank result for the report
+    values = preprocessor.fit_transform(state["train"])
+    state["rank"] = calculate_design_rank(values)
+    rank, columns = state["rank"]
+    print(f"Full-training ETA design rank: {rank}/{columns} across {len(values):,} rows, with the intercept included.")
 
 
 def make_experiment(run_id, model, data_hash, params, cv_mean=None, cv_std=None, val_metrics=None, notes=""):  # Builds one log row with blank test scores
@@ -297,8 +305,13 @@ def candidate_from_search(name, search, state):  # Scores the best cross-validat
 def make_search_experiment(name, search, index, state, selected_metrics):  # Converts one search configuration to a log row
     params = search.cv_results_["params"][index]  # Reads this configuration's model settings
     mean_score, std_score = search_scores(search, index)  # Reads its measured cross-validation results
-    metrics = selected_metrics if index == search.best_index_ else None  # Adds validation only for the chosen configuration
-    return make_experiment(f"{name}_{index + 1:02d}", name, state["data_hash"], clean_search_params(params), mean_score, std_score, metrics, "Development-only search result.")  # Leaves test scores blank
+    metrics = selected_metrics
+    if index != search.best_index_:
+        pipeline = clone(search.estimator).set_params(**params)
+        development = state["development"]
+        pipeline.fit(development, development["delivery_time_min"])
+        metrics = measure_model(pipeline, state["validation"])
+    return make_experiment(f"{name}_{index + 1:02d}", name, state["data_hash"], clean_search_params(params), mean_score, std_score, metrics, "Development CV and shared ETA validation.")
 
 
 def search_scores(search, index):  # Returns positive mean and standard deviation of CV RMSE
@@ -445,7 +458,7 @@ def run_ensemble_models(state):  # Runs both requested tree-based models
 
 def check_model_inputs(state):  # Checks timestamp and linear design matrix inputs
     check_timestamp_features(state)  # Confirms the dataset's timestamp values are usable
-    check_linear_rank(state)  # Checks rank using development data only
+    check_linear_rank(state)
 
 
 def make_model_comparison(state):  # Runs model checks and all required comparisons
@@ -553,9 +566,9 @@ def evaluate_final_model(state):  # Computes the one final test evaluation and i
     state["final"] = {"candidate": candidate, "pipeline": pipeline, "predictions": predictions, "metrics": metrics, "segments": test_segment_results(state["test"], predictions)}  # Stores measured final results
 
 
-def test_baseline_rmse(state):  # Measures the development-mean baseline on test rows for reporting only
+def test_baseline_rmse(state):  # Measures the full-training-mean baseline on test rows for reporting only
     target = state["test"]["delivery_time_min"]  # Reads test targets after model selection is complete
-    mean_value = state["development"]["delivery_time_min"].mean()  # Uses training rows only to set the baseline prediction
+    mean_value = state["train"]["delivery_time_min"].mean()
     predictions = np.full(len(target), mean_value)  # Predicts the same development mean for every test order
     return float(root_mean_squared_error(target, predictions))  # Returns a reporting-only baseline score
 
@@ -574,14 +587,16 @@ def check_model_size(size_mb):  # Stops if the saved file exceeds the requested 
 
 def verify_loaded_predictions(original, loaded, test_df):  # Checks a trusted reload against the original pipeline
     sample = test_df.head(5)  # Uses five test rows only for a serialization check
-    np.testing.assert_allclose(original.predict(sample), loaded.predict(sample), rtol=1e-9, atol=1e-9)  # Requires matching predictions
+    original_values, loaded_values = original.predict(sample), loaded.predict(sample)
+    np.testing.assert_allclose(original_values, loaded_values, rtol=0, atol=1e-9)
+    return float(np.max(np.abs(original_values - loaded_values)))
 
 
 def save_and_check_pipeline(pipeline, test_df):  # Saves, reloads, and verifies the final model
     artifact = save_pipeline(pipeline)  # Writes and size-checks the model file
     loaded = joblib.load(MODEL_PATH)  # Reloads the file created by this workflow
-    verify_loaded_predictions(pipeline, loaded, test_df)  # Compares a small prediction sample
-    return {**artifact, "reload_verified": True}  # Returns verified artifact details
+    difference = verify_loaded_predictions(pipeline, loaded, test_df)
+    return {**artifact, "reload_evidence": f"Five test predictions matched before serialization and after reload (maximum absolute difference {difference:.3g} min)."}
 
 
 def make_final_experiment(candidate, metrics, data_hash):  # Creates the only experiment row allowed to contain test metrics
@@ -600,6 +615,10 @@ def verify_experiment_rows(state):  # Checks test-score and data-hash discipline
     final_rows = [row for row in state["experiments"] if row["run_id"] == "FINAL"]  # Finds final test metrics
     assert len(state["experiments"]) >= 12 and len(final_rows) == 1, "Experiment log needs at least 12 rows and one FINAL row."  # Checks required row counts
     assert all(row["data_version"] == state["data_hash"] for row in state["experiments"]), "Experiment data hashes do not match."  # Checks one training version
+    assert len({row["run_id"] for row in state["experiments"]}) == len(state["experiments"]), "Run IDs must be unique."
+    for field in ("cv_rmse_mean", "cv_rmse_std", "val_rmse"):
+        assert all(np.isfinite(float(row[field])) for row in state["experiments"]), f"Missing or invalid {field}."
+    assert all(np.isfinite(float(final_rows[0][field])) for field in ("test_rmse", "test_mae", "test_r2")), "FINAL must have finite test metrics."
     assert all(not row["test_rmse"] and not row["test_mae"] and not row["test_r2"] for row in state["experiments"] if row["run_id"] != "FINAL"), "Only FINAL may contain test metrics."  # Protects test discipline
 
 
@@ -733,7 +752,12 @@ def format_knn_section(state):  # Adds the KNN comparison and chosen neighbour c
 
 def format_regularization_section(state):  # Adds regularization and Lasso sparsity results
     table = format_regularization_table(state)  # Builds the measured model comparison
-    return REGULARIZATION_TEMPLATE.format(regularization_table=table) + format_lasso_section(state)  # Adds Lasso coefficient details
+    grids = (
+        f"All three families searched alpha values `{ALPHA_VALUES}`. ElasticNet also "
+        "searched L1 ratios `[0.1, 0.5, 0.9]`. The [experiment log](../experiments/experiment_log.csv) lists five-fold "
+        "mean and standard deviation of CV RMSE and shared validation RMSE for every combination."
+    )
+    return REGULARIZATION_TEMPLATE.format(regularization_table=table) + "\n" + grids + "\n\n" + format_lasso_section(state)
 
 
 def format_lasso_section(state):  # Adds Lasso's exact-zero coefficient results
@@ -743,14 +767,14 @@ def format_lasso_section(state):  # Adds Lasso's exact-zero coefficient results
 
 def format_rank_section(state):  # Adds the development design matrix rank check
     rank, columns = state["rank"]  # Reads the observed matrix values
-    return RANK_TEMPLATE.format(rank=rank, columns=columns)  # Reports rank and column count
+    return RANK_TEMPLATE.format(rank=rank, columns=columns, rows=len(state["train"]))
 
 
 def format_forest_section(state):  # Adds Random Forest metrics and OOB results
     candidate = find_candidate(state, "Random Forest")  # Reads the best randomized forest
     metrics = candidate["val_metrics"]  # Reads its validation metrics
     params = candidate["params"]  # Reads its selected tree settings
-    return FOREST_TEMPLATE.format(rmse=metrics["rmse"], mae=metrics["mae"], r2=metrics["r2"], cv_mean=candidate["cv_mean"], cv_std=candidate["cv_std"], oob=candidate["oob_r2"], estimators=params["n_estimators"], depth=params["max_depth"], leaf=params["min_samples_leaf"])  # Reports actual forest results
+    return FOREST_TEMPLATE.format(rmse=metrics["rmse"], mae=metrics["mae"], r2=metrics["r2"], cv_mean=candidate["cv_mean"], cv_std=candidate["cv_std"], oob=candidate["oob_r2"], r2_gap=metrics["r2"] - candidate["oob_r2"], estimators=params["n_estimators"], depth=params["max_depth"], leaf=params["min_samples_leaf"])
 
 
 def format_importance_section(state):  # Adds impurity and permutation importance tables
@@ -783,7 +807,10 @@ def format_selection_section(state):  # Explains the validation-selected final m
 def format_test_section(state):  # Adds final selected model test metrics
     metrics = state["final"]["metrics"]  # Reads the one final test evaluation
     reduction = 100 * (1 - metrics["rmse"] / metrics["baseline_rmse"])  # Compares test errors without affecting model selection
-    return TEST_TEMPLATE.format(rmse=metrics["rmse"], mae=metrics["mae"], r2=metrics["r2"], baseline_rmse=metrics["baseline_rmse"], rmse_reduction=reduction)  # Writes final and reporting-only scores
+    return TEST_TEMPLATE.format(
+        **metrics, train_mean=state["train"]["delivery_time_min"].mean(),
+        rmse_reduction=reduction, target_result="met" if reduction >= 30 else "missed",
+    )
 
 
 def format_residual_section(state):  # Adds overall test residual statistics
@@ -810,7 +837,10 @@ def format_interpretation_section(state):  # Adds actual error pattern, weakest 
 
 def format_artifact_section(state):  # Adds model size, fingerprint, and safe-loading note
     artifact = state["final"]["artifact"]  # Reads the saved pipeline details
-    return ARTIFACT_TEMPLATE.format(size_mb=artifact["size_mb"], model_hash=artifact["sha256"])  # Documents the verified file
+    return ARTIFACT_TEMPLATE.format(
+        size_bytes=os.path.getsize(artifact["path"]), model_hash=artifact["sha256"],
+        reload_evidence=artifact["reload_evidence"],
+    )
 
 
 REPORT_SECTIONS = [format_business_section, format_data_section, format_feature_section, format_baseline_section, format_linear_section, format_knn_section, format_regularization_section, format_rank_section, format_forest_section, format_importance_section, format_xgboost_section, format_search_section, format_comparison_section, format_tracking_section, format_selection_section, format_test_section, format_residual_section, format_city_section, format_distance_section, format_interpretation_section, format_artifact_section]  # Keeps report sections in blueprint order
@@ -820,9 +850,11 @@ def build_commit7_report(state):  # Builds all Commit 7 report sections from mea
     return "\n\n".join(section(state) for section in REPORT_SECTIONS)  # Combines sections in the documented order
 
 
-def update_eta_report(state):  # Preserves Commit 6 report text and replaces old Commit 7 output
-    with open(REPORT_PATH, "r", encoding="utf-8") as report_file: old_report = report_file.read()  # Reads the existing consolidated report
-    base_report = old_report.split(COMMIT7_MARKER)[0].rstrip()  # Keeps the original Commit 6 material
+def update_eta_report(state):
+    train, test, counts = state["train"], state["test"], state["freq_counts"]
+    train_features, _ = validate_feature_outputs(train, test, counts)
+    base_report = build_eta_framing_report(train, test, train_features, counts).rstrip()
+    os.makedirs(os.path.dirname(REPORT_PATH), exist_ok=True)
     report_text = base_report + "\n\n" + COMMIT7_MARKER + "\n\n" + build_commit7_report(state)  # Adds fresh measured results
     with open(REPORT_PATH, "w", encoding="utf-8") as report_file: report_file.write(report_text)  # Replaces only the report output
 
