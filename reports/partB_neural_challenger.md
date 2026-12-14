@@ -1,4 +1,4 @@
-# Part B – Neural Network Challenger
+# Zomato Order Intelligence Platform · Part B – Neural Network Challenger
 
 The existing Part A train/test split, fitted Stage 2 preprocessing, and Stage 2 threshold were reused. The test data did not take part in training or threshold selection.
 

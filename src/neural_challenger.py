@@ -358,7 +358,7 @@ def comparison_report_lines(state):  # Builds the report's final test comparison
 
 
 def report_text(state):  # Combines all measured results into the final report.
-    header = ["# Part B – Neural Network Challenger", "", "The existing Part A train/test split, fitted Stage 2 preprocessing, and Stage 2 threshold were reused. The test data did not take part in training or threshold selection.", ""]  # Adds a concise report introduction.
+    header = ["# Zomato Order Intelligence Platform · Part B – Neural Network Challenger", "", "The existing Part A train/test split, fitted Stage 2 preprocessing, and Stage 2 threshold were reused. The test data did not take part in training or threshold selection.", ""]  # Adds a concise report introduction.
     return "\n".join(header + training_report_lines(state) + [""] + comparison_report_lines(state))  # Joins report sections in reading order.
 
 
