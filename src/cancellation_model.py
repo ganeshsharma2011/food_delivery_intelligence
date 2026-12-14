@@ -263,7 +263,9 @@ def save_artifacts(pipeline, threshold):  # Saves the pipeline and threshold.
     return loaded, os.path.getsize(MODEL_PATH), sha256_file(MODEL_PATH)  # Returns reload and file facts.
 
 
-def shap_tree_explanation(pipeline, train_df, test_df, test_probabilities, freq_counts):  # Explains XGBoost even if logistic wins.
+def shap_tree_explanation(pipeline, train_df, test_df, test_probabilities, freq_counts, threshold):
+    deployed_probabilities = test_probabilities
+    deployed_model = type(pipeline.named_steps["model"]).__name__
     if "XGB" not in pipeline.named_steps["model"].__class__.__name__:  # Checks whether XGBoost was selected.
         ratio = (train_df["cancelled"] == 0).sum() / (train_df["cancelled"] == 1).sum()  # Computes XGBoost class weight.
         pipeline = build_model_pipeline(freq_counts, XGBClassifier(n_estimators=200, max_depth=4, learning_rate=0.05,
@@ -282,17 +284,22 @@ def shap_tree_explanation(pipeline, train_df, test_df, test_probabilities, freq_
     for index in indices:  # Processes each selected order.
         abs_values = np.abs(values[index])  # Measures feature magnitude.
         top = np.argsort(abs_values)[::-1][:3]  # Finds the top three features.
-        assert abs((base + values[index].sum()) - margins[index]) <= 1e-4  # Verifies raw-margin additivity.
+        reconstructed = float(base + values[index].sum())
+        error = abs(reconstructed - float(margins[index]))
+        assert error <= 1e-4, f"SHAP raw-margin additivity error for test index {index}: {error}"
         contributions = ", ".join(f"{names[position]}:{values[index][position]:+.5f}" for position in top)  # Formats top signs.
-        if test_probabilities[index] >= 0.5:  # Checks whether the order is risk flagged.
-            sentence = "This order is flagged as high cancellation risk and may need proactive confirmation."  # Writes operations language.
-        else:  # Handles the lower-risk order.
-            sentence = "This order is not flagged as high cancellation risk under the selected threshold."  # Writes operations language.
+        driver = top[0]
+        direction = "raised" if values[index][driver] > 0 else "lowered"
+        feature = str(names[driver]).split("__", 1)[-1].replace("_", " ")
+        sentence = f"The order’s {feature} {direction} the tree model’s estimated cancellation risk more than any other feature."
         rows.append({"index": index, "probability": float(test_probabilities[index]), "base": float(base),
-                     "margin": float(margins[index]), "contributions": contributions, "sentence": sentence})  # Stores measured explanation.
+                     "margin": float(margins[index]), "reconstructed": reconstructed, "error": error,
+                     "deployed_probability": float(deployed_probabilities[index]),
+                     "flag": int(deployed_probabilities[index] >= threshold),
+                     "contributions": contributions, "sentence": sentence})
     order = np.argsort(np.abs(values).mean(axis=0))[::-1][:5]  # Finds global top five.
     global_rows = [(str(names[position]), float(np.abs(values[:, position]).mean())) for position in order]  # Formats global importance.
-    return global_rows, rows  # Returns explanation tables.
+    return global_rows, rows, deployed_model, threshold
 
 
 def markdown_table(headers, rows):  # Builds a readable Markdown table.
@@ -300,6 +307,36 @@ def markdown_table(headers, rows):  # Builds a readable Markdown table.
     rule = "| " + " | ".join(["---"] * len(headers)) + " |"  # Builds the divider.
     body = ["| " + " | ".join(str(value) for value in row) + " |" for row in rows]  # Builds the rows.
     return "\n".join([title, rule] + body)  # Returns the complete table.
+
+
+def format_shap_section(explanation):
+    importance, orders, deployed_model, threshold = explanation
+    global_table = markdown_table(["Feature", "Mean absolute SHAP"], importance)
+    rows = [
+        [f"Test index {row['index']}", f"{row['probability']:.4f}",
+         f"{row['base']:.5f}", f"{row['margin']:.5f}", f"{row['reconstructed']:.5f}",
+         f"{row['error']:.2e}", row["contributions"], f"{row['deployed_probability']:.4f}",
+         row["flag"], row["sentence"]]
+        for row in orders
+    ]
+    order_table = markdown_table(
+        ["Order", "XGBoost probability", "Base margin", "XGBoost raw margin",
+         "Base + all SHAP", "Absolute error", "Top three signed tree contributions",
+         "Selected model probability", "Operational flag", "Explanation of tree prediction"], rows,
+    )
+    model_note = (
+        "The diagnostic XGBoost and selected model are the same fitted estimator."
+        if "XGB" in deployed_model
+        else f"The selected model is `{deployed_model}`. Its probabilities and flags are shown separately from the diagnostic XGBoost probabilities and explanations."
+    )
+    return (
+        "### Explanation with SHAP\n\n"
+        "The diagnostic XGBoost model supplies the global importance and raw-margin explanations. "
+        f"{model_note} Operational flags use the selected model’s saved cutoff of {threshold:.2f}. "
+        "The three examples have the highest, middle and lowest XGBoost probabilities. "
+        "Base margin plus all SHAP contributions matched each raw margin within 1e-4.\n\n"
+        f"{global_table}\n\n{order_table}\n\n"
+    )
 
 
 def report_text(state):  # Formats the complete Stage 2 report.
@@ -336,13 +373,8 @@ def report_text(state):  # Formats the complete Stage 2 report.
     tree = state["tree"]  # Reads tree results.
     hand_gini, library_gini = state["gini"]  # Reads Gini values.
     explanation = state["shap"]  # Reads SHAP explanation.
-    if explanation:  # Checks SHAP availability.
-        global_table = markdown_table(["Feature", "Mean absolute SHAP"], explanation[0])  # Formats global importance.
-        order_rows = [[f"Test index {row['index']}", f"{row['probability']:.4f}", f"{row['base']:.5f}", f"{row['margin']:.5f}", row["contributions"], row["sentence"]] for row in explanation[1]]  # Formats order explanations.
-        shap_section = "### Explanation with SHAP\n\n" + global_table + "\n\n" + markdown_table(["Order", "Risk probability", "Base raw margin", "Model raw margin", "Top three contributions", "Operations explanation"], order_rows) + "\n\n"  # Builds SHAP section.
-    else:  # Handles a non-XGBoost selected model.
-        shap_section = "### Explanation with SHAP\n\nSHAP tree explanations were not generated because the selected approach is not XGBoost. SHAP is required for a tree-based model in this stage.\n\n"  # Documents fallback limitation.
-    return f"""# Part B – Cancellation Risk Prediction
+    shap_section = format_shap_section(explanation)
+    return f"""# Zomato Order Intelligence Platform · Part B – Cancellation Risk Prediction
 
 ## 1. Framing and imbalance diagnostics
 The positive class is `cancelled=1`. Training has {counts.get(1, 0):,} cancellations and {counts.get(0, 0):,} completed orders. Test has {test_counts.get(1, 0):,} cancellations and {test_counts.get(0, 0):,} completed orders.
@@ -454,7 +486,7 @@ def run_cancellation_workflow():  # Runs the complete canonical Stage 2 workflow
     before = pipeline.predict_proba(train_df.head(5))  # Computes before-save probabilities.
     after = loaded.predict_proba(train_df.head(5))  # Computes after-load probabilities.
     np.testing.assert_allclose(before, after, rtol=1e-9, atol=1e-9)  # Verifies reload consistency.
-    shap_result = shap_tree_explanation(pipeline, train_df, test_df, test_probabilities, freq_counts)  # Builds XGBoost SHAP explanations.
+    shap_result = shap_tree_explanation(pipeline, train_df, test_df, test_probabilities, freq_counts, selected["threshold"])
     state = {"train": train_df, "test": test_df, "leak_auc": leak_auc, "clean_auc": clean_auc,
              "logistic": logistic, "comparison": comparison, "best": best, "sweep": sweep,
              "selected_threshold": selected["threshold"], "chosen_test": chosen_test,
