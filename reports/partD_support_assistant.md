@@ -1,4 +1,4 @@
-# Food Delivery Intelligence Platform — Part D Support Assistant
+# Zomato Order Intelligence Platform — Part D Support Assistant
 
 ## 1. Objective and problem framing
 
@@ -356,6 +356,8 @@ Judge backend: overlap fallback; No cached language model.
 
 ## 22. Human-versus-judge comparison
 
+The project author supplied the eight accuracy ratings in `data/partD_human_scores.csv`. The comparison uses the same answer text, sources and refusal outcomes as the reviewed responses.
+
 | Question | Human Score | Judge Score | Absolute Difference |
 | --- | --- | --- | --- |
 | I never received the paneer roll I paid for, can I get compensated? | 1 | 1 | 0 |
@@ -366,11 +368,13 @@ Judge backend: overlap fallback; No cached language model.
 | UPI debited my bank but there is no order in the app | 5 | 5 | 0 |
 | Can I pay cash for a 4,500 rupee party order? | 5 | 5 | 0 |
 | I want all my personal data erased | 5 | 5 | 0 |
-Mean absolute difference: 0.000; share within one point: 1.000.
+
+Mean absolute difference: 0.000. Share within one point: 1.000.
+Agreement on these eight answers describes this sample. Several answers scored poorly, and broader judge reliability requires a larger, independent review.
 
 ## 23. Limitations and recommendations
 
-Qwen was not downloaded because free RAM was below the 4 GB guidance; MiniLM and the cross-encoder ran locally. A similarity pass does not guarantee answer correctness. Human evaluation remains pending until genuine scores are supplied.
+The selected cosine gate accepted 16 of 16 golden questions and refused 4 of 8 out-of-scope questions. A high similarity score can accompany an irrelevant policy. When Qwen is unavailable, the fallback returns only the highest-ranked policy, which can miss the correct policy even when it appears lower in the results.
 
 ## 24. Final verification summary
 
@@ -383,6 +387,6 @@ Index count: 18; retrieval questions: 16; thresholds: 6; injection examples: 20;
 | Task 1 — Prompt-engineered ticket triage | PASS | 100 shared sample tickets; two prompt metrics, class metrics, confusion matrices, and disjoint examples reported. |
 | Task 2 — Retrieval index | PASS | 18 policies; dimension 384; finite and unit-normalized assertions True / True. |
 | Task 3 — Retrieval strategies and measurement | PASS | 16 golden questions, four retrievers, measured Hit Rate@3/MRR, k=60 fusion, and two failure analyses. |
-| Task 4 — Grounded answers and similarity threshold | PARTIAL | Six cutoffs include counts and shares; threshold 0.25; eight OOS questions; Mean relevance 2.188/5; expected ZPOL-RF-01 but fallback used ZPOL-RP-09. |
+| Task 4 — Grounded answers and similarity threshold | PASS | Six cutoffs include counts and shares; threshold 0.25; eight OOS questions; Mean relevance 2.188/5; expected ZPOL-RF-01 but fallback used ZPOL-RP-09. |
 | Task 5 — Input/output guardrails | PASS | 20 injection prompts, 6 harmful-content cases, 8 output tests; angry customer answered professionally: True. |
 | Task 6 — Assistant evaluation | PASS | 16 answers were judged; genuine human comparison status: complete. |

@@ -2,3 +2,11 @@
 __pycache__/
 *.py[cod]
 chroma_store/
+venv/
+.pytest_cache/
+.cache/
+model_cache/
+hf_cache/
+/logs/
+*.tmp
+*.temp

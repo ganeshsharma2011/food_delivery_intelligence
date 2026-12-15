@@ -7,6 +7,7 @@
 
 import json  # Reads golden and out-of-scope questions and writes configuration.
 import re  # Tokenizes text for transparent overlap-based judging.
+import hashlib
 import pandas as pd  # Reads the optional genuine human scores.
 from app.local_model import generate_response, model_status  # Reuses the local model for judging when cached.
 from app.retrieval import dense_search, bm25_search, hybrid_search, reranked_search, load_policies  # Evaluates all retrieval methods.
@@ -289,6 +290,13 @@ def _human_comparison(frame, answers):  # Computes the owner-versus-judge differ
     frame["human_accuracy_score"] = pd.to_numeric(frame["human_accuracy_score"], errors="raise")  # Requires valid numeric scores.
     _validate_human_scores(frame)  # Checks rubric range, integer scores, and the selected questions.
     lookup = {row["question"]: row for row in answers}  # Finds the corresponding automatic score.
+    # Fingerprint of the eight responses in the original owner-reviewed Part D report.
+    reviewed_answers_hash = "d0c2601fb12d1af722de350bbc4d1212d6b51efd3a987a9508292d6ac53d2b93"
+    rated = [lookup[question] for question in frame.sort_values("question_index")["question"]]
+    payload = [[row[key] for key in ("question", "answer", "sources", "refused")] for row in rated]
+    fingerprint = hashlib.sha256(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    if fingerprint.hexdigest() != reviewed_answers_hash:
+        return {"status": "answers changed", "comparison": []}
     return _comparison_rows(frame, lookup)  # Calculates comparison metrics and rows.
 
 

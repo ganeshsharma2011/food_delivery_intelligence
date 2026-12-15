@@ -49,9 +49,9 @@ def make_indexed_text(policies):  # Keeps policy identifiers visible in all retr
     return policies  # Returns policies with their retrieval text.
 
 
-def _load_sentence_model():  # Loads the recommended model, downloading it once when needed.
+def _load_sentence_model(local_only=False):  # Allows the API to use only cached files.
     from sentence_transformers import SentenceTransformer  # Imports the model library on demand.
-    return SentenceTransformer(EMBEDDING_MODEL, device="cpu", local_files_only=False)  # Downloads from the public model hub if uncached.
+    return SentenceTransformer(EMBEDDING_MODEL, device="cpu", local_files_only=local_only)
 
 
 def _prepare_tfidf():  # Creates the fallback vocabulary and local cache folder.
@@ -159,16 +159,16 @@ def _set_query_backend(config):  # Stores the saved encoder configuration.
     BACKEND = config  # Makes the selected backend visible to reports.
 
 
-def _restore_query_encoder(config):  # Restores the same model or vocabulary used for index creation.
+def _restore_query_encoder(config, local_only=False):  # Restores the encoder used for the stored index.
     global EMBEDDER, VECTORIZER  # Shares the active query encoder.
     if config["name"] == "tfidf": VECTORIZER = joblib.load(STORE_PATH / "tfidf.joblib"); return  # Loads the fitted fallback vocabulary.
-    EMBEDDER = _load_sentence_model()  # Loads the same cached MiniLM model for query vectors.
+    EMBEDDER = _load_sentence_model(local_only)
 
 
-def load_query_encoder():  # Loads the same backend used to create document vectors.
+def load_query_encoder(local_only=False):  # Loads the same backend used to create document vectors.
     config = json.loads((STORE_PATH / "embedding_backend.json").read_text(encoding="utf-8"))  # Reads the index's actual encoder.
-    _set_query_backend(config)  # Shares the saved encoder information.
-    _restore_query_encoder(config)  # Loads the matching model or vocabulary.
+    _restore_query_encoder(config, local_only)
+    _set_query_backend(config)  # Mark the backend active only after loading succeeds.
     return config  # Returns the encoder configuration.
 
 
@@ -190,10 +190,10 @@ def _set_chroma_collection():  # Opens the built policy collection from persiste
     COLLECTION = client.get_collection(COLLECTION_NAME)  # Requires the separate build step to have completed.
 
 
-def initialize_retrieval():  # Loads the local collection and builds BM25 once per process.
+def initialize_retrieval(local_only=False):  # Loads the local collection and builds BM25.
     _set_chroma_collection()  # Opens the stored cosine index.
     _set_policy_search_data()  # Builds the matching lexical index.
-    if BACKEND["name"] == "uninitialized": load_query_encoder()  # Restores the saved query encoder.
+    if BACKEND["name"] == "uninitialized": load_query_encoder(local_only)
     return {"count": COLLECTION.count(), "backend": BACKEND}  # Shares actual resource status.
 
 
@@ -260,16 +260,23 @@ def _model_rerank(question, candidates, top_k):  # Runs the local cross-encoder 
     return [dict(item, rerank_score=float(score)) for item, score in sorted(zip(candidates, scores), key=lambda row: (-float(row[1]), row[0]["doc_id"]))[:top_k]]  # Sorts by score then ID.
 
 
-def _load_reranker():  # Loads the cross-encoder once, downloading it if needed.
+def _load_reranker(local_only=False):  # Loads the cross-encoder once.
     global RERANKER, RERANKER_STATE  # Shares one model and its measured status.
     if RERANKER_STATE["reason"] != "Not attempted" and not RERANKER_STATE["available"]: raise RuntimeError(RERANKER_STATE["reason"])  # Avoids repeating a failed model load.
-    if RERANKER is None: RERANKER = _create_reranker(); RERANKER_STATE.update({"available": True, "reason": "Cross-encoder loaded successfully"})  # Loads and records it once.
+    if RERANKER is None: RERANKER = _create_reranker(local_only); RERANKER_STATE.update({"available": True, "reason": "Cross-encoder loaded successfully"})  # Loads and records it once.
     return RERANKER  # Reuses the loaded model for all questions.
 
 
-def _create_reranker():  # Loads the recommended CPU cross-encoder, downloading it if needed.
+def _create_reranker(local_only=False):  # Loads the recommended CPU cross-encoder.
     from sentence_transformers import CrossEncoder  # Imports the optional reranker only when needed.
-    return CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device="cpu", local_files_only=False)  # Downloads from the public model hub if uncached.
+    return CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device="cpu", local_files_only=local_only)
+
+
+def prepare_cached_reranker():
+    try:
+        _load_reranker(local_only=True)
+    except (ImportError, OSError, RuntimeError, ValueError) as error:
+        _fallback_rerank(error, [], 0)
 
 
 def _query_category(category, question):  # Runs a metadata-filtered query and formats its scores.

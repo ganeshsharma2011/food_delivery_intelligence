@@ -82,7 +82,9 @@ def _first_guard(question):  # Runs content safety before prompt-injection check
     return (blocked, {"harmful": harmful}) if blocked else _injection_result(question, harmful)  # Runs injection checks only when allowed.
 
 
-def answer(question):  # Runs the end-to-end support workflow in the required safety order.
+def answer(question, config=None, resources_ready=True):
     blocked, decisions = _first_guard(question)  # Checks harmful content and prompt injection first.
     if blocked: return blocked  # Prevents blocked requests from reaching retrieval or answer generation.
-    return _answer_after_checks(question, load_support_config(), decisions)  # Applies the dense threshold and selected retriever.
+    if not resources_ready:
+        return _blocked_result(REFUSAL_TEXT, decisions)
+    return _answer_after_checks(question, config or load_support_config(), decisions)
