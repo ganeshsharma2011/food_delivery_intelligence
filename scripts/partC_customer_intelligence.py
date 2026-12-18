@@ -153,7 +153,7 @@ def conclusion_lines(results):  # Summarizes the three measured outcomes without
     customers = results["customers"]  # Reads the selected segment count.
     anomalies = results["anomalies"]  # Reads the selected anomaly detector.
     restaurants = results["restaurants"]  # Reads the item-based RMSE comparison.
-    return ["## 4. Conclusion", f"Customer analysis selected K={customers['selected_k']} using the measured WCSS elbow and neighboring Dunn values. The anomaly recommendation is {max(anomalies['methods'], key=lambda row: (row['f1'], row['precision']))['method']} by primary F1. The item-based recommendation RMSE was {restaurants['rmse']['item_based_rmse']:.6f}, compared with {restaurants['rmse']['global_mean_rmse']:.6f} for the global-mean baseline.", ""]  # Returns a concise data-backed conclusion.
+    return ["## 4. Conclusion", f"Customer analysis selected K={customers['selected_k']} using the measured WCSS elbow and neighboring Dunn values. The highest F1 score belongs to {max(anomalies['methods'], key=lambda row: (row['f1'], row['precision']))['method']}. The item-based recommendation RMSE was {restaurants['rmse']['item_based_rmse']:.6f}, compared with {restaurants['rmse']['global_mean_rmse']:.6f} for the global-mean baseline.", ""]  # Returns a concise data-backed conclusion.
 
 
 def build_report(results):  # Combines all analysis sections into the final Markdown report.

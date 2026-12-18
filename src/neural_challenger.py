@@ -143,6 +143,8 @@ def create_training_data(features, labels):  # Prepares the train/validation dat
 
 def set_random_seed():  # Fixes the random state before model creation and batch shuffling.
     np.random.seed(RANDOM_SEED)  # Sets NumPy's random seed.
+    # Match the reference CPU reduction order across hosts with different core counts.
+    torch.set_num_threads(4)
     torch.manual_seed(RANDOM_SEED)  # Sets PyTorch's random seed.
 
 
@@ -358,7 +360,7 @@ def comparison_report_lines(state):  # Builds the report's final test comparison
 
 
 def report_text(state):  # Combines all measured results into the final report.
-    header = ["# Zomato Order Intelligence Platform · Part B – Neural Network Challenger", "", "The existing Part A train/test split, fitted Stage 2 preprocessing, and Stage 2 threshold were reused. The test data did not take part in training or threshold selection.", ""]  # Adds a concise report introduction.
+    header = ["# Zomato Order Intelligence Platform · Part B – Neural Network Challenger", "", "The network uses the Part A split and the frozen Stage 2 transformations and threshold. The internal validation rows contributed to the Stage 2 preprocessing fit, so validation measures early stopping with those transformations fixed. The test data did not take part in training or threshold selection.", ""]  # Adds a concise report introduction.
     return "\n".join(header + training_report_lines(state) + [""] + comparison_report_lines(state))  # Joins report sections in reading order.
 
 

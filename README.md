@@ -1,47 +1,6 @@
 # Zomato Order Intelligence Platform: Delivery-Time, Cancellation-Risk and Support-Assistant System
 
-This repository contains the food-delivery analytics project and its reproducible Part D support-assistant workflow.
-
-## Local dashboard
-
-From the repository root with the existing virtual environment active:
-
-```powershell
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Open [the local dashboard](http://127.0.0.1:8000/dashboard). It calls the same order prediction and policy support endpoints as the API and shows offline customer intelligence and historical Part E evidence. Build the Part D index first if support retrieval is unavailable. The root endpoint still returns the JSON welcome message, and `/docs` presents the API schema.
-
-Run `python -m tests.dashboard_checks` to verify the dashboard routes, report data, prediction parity and validation. In the browser, use **Load example** to test either prediction form, try a support example, and use **Menu** to navigate on a narrow screen.
-
-This is an independent academic capstone unaffiliated with Zomato.
-
-## Part D: Support assistant
-
-Use the project virtual environment and run these commands from the repository root:
-
-```powershell
-python -m pip install -r requirements.txt
-python -m scripts.partD_build_index
-python -m scripts.partD_support_assistant
-```
-
-The index is stored locally in `chroma_store/`, which is intentionally excluded from Git. MiniLM and the cross-encoder are downloaded from their public model repositories if missing, then cached locally; no paid API is used.
-
-If a recommended model is not already available locally, the documented fallbacks are:
-
-- Ticket triage: deterministic category-keyword scoring, with few-shot examples used as additional text evidence.
-- Embeddings: `sentence-transformers/all-MiniLM-L6-v2`; use normalized TF-IDF vectors and cosine search if it cannot be downloaded or run.
-- Cross-encoder: `cross-encoder/ms-marco-MiniLM-L-6-v2`; retain the hybrid ranking and report no reranking if it cannot be downloaded or run.
-- Answer generation: return the retrieved policy text with its source ID.
-- Injection classifier: use a separate deterministic intent-pattern check.
-- Answer judge: use a deterministic text-overlap rubric with a score and reason.
-
-The report records which backends actually ran and why a fallback was selected.
-
-`Qwen/Qwen2.5-0.5B-Instruct` remains cache-only. On the recorded Part D run, available free RAM was 645 MB, below the assignment's 4 GB guidance, so the deterministic triage, answer, security, and judge fallbacks were retained instead of loading Qwen.
-
-The project author supplied eight accuracy ratings in `data/partD_human_scores.csv`. The evaluation compares those ratings with the judge only when the reviewed answer texts, sources and refusal outcomes match. The extractive fallback can return a related but irrelevant policy, and the selected cosine gate let four of eight out-of-scope questions through in the recorded evaluation.
+Independent academic capstone using synthetic data. This project is unaffiliated with Zomato.
 
 ## Project overview
 
@@ -91,9 +50,7 @@ The platform estimates delivery times, prioritizes cancellation follow-up, ident
 | `golden_set.json` | 16 evaluation questions with `expected_doc_id` |
 | `oos_questions.json` | Support questions used to evaluate refusals |
 
-## Part E serving, monitoring and responsible AI
-
-### Setup and execution
+## Installation
 
 Use Python 3.12 and run commands from the repository root. On Windows PowerShell:
 
@@ -111,27 +68,25 @@ source .venv/bin/activate
 export PYTHONPATH=.
 ```
 
-Part E uses the existing ElasticNet artifact `models/eta_pipeline.joblib`, Logistic Regression artifact `models/cancel_pipeline.joblib` and cutoff in `models/cancel_threshold.json`. Run the following in order on a checkout containing those artifacts, `data/train.csv`, `data/test.csv` and `experiments/experiment_log.csv`.
+Install the pinned packages in the active environment. The verification host used Python 3.12.9.
 
-| Command | Result on the Part E verification host |
-| --- | --- |
-| `python -m pip install -r requirements.txt` | Completed successfully in the existing environment. The pinned packages were already installed. |
-| `python -m pip check` | No broken requirements found. |
-| `python -m scripts.partE_serving_and_responsible_ai` | Wrote the report, model cards and verification log. The checks below also run inside this command. |
-| `python -m tests.api_checks` | Six valid endpoints returned HTTP 200, invalid items returned 422, ten predictions matched within 1e-9, and the injection test was refused. |
-| `python -m mlops.pipeline_gates` | All three gates passed and exited 0. |
-| `python -m mlops.pipeline_gates --deliberate-failure` | Identified constant `items` and exited 1. |
-| `python -m tests.monitoring_simulation` | The report runner called the simulation function and recorded 200 requests with zero errors. |
-| `python -m uvicorn app.main:app --host 0.0.0.0 --port 8000` | Local server started and `GET /health` returned HTTP 200 with `{"status":"ok"}`. |
+```shell
+python -m pip install -r requirements.txt
+python -m pip check
+```
 
-To regenerate upstream artifacts in a separate checkout, run the modules below in order before Part E. These results come from the existing datasets and reports. The Part E verification reused those outputs.
+Expect `No broken requirements found.` The Dockerfile installs CPU PyTorch before the remaining packages.
 
-| Command | Existing output |
+## Reproduce the results
+
+Run these commands in order from the root. Training overwrites saved models and reports. Use a separate checkout to compare a new run with the submitted artifacts. To test the supplied models directly, skip training and start with the index build for support retrieval.
+
+| Command | Expected result |
 | --- | --- |
 | `python data/generate_data.py` | Generated orders contain 12,400 rows, including 400 exact duplicates. |
 | `python -m scripts.partA_data_audit` | The cleaned 80/20 split contains 9,568 training and 2,392 test orders. |
-| `python -m scripts.partA_analysis` | The Part A analysis section describes city, weather, value and delivery-time distributions. |
-| `python -m scripts.partA_hypothesis_testing` | The recorded clear-versus-rain test had a p-value of 3.27e-65. |
+| `python -m scripts.partA_analysis` | NumPy and pandas agree within 1e-6. |
+| `python -m scripts.partA_hypothesis_testing` | Clear versus rain gives p = 3.27e-65. |
 | `python -m scripts.partB_eta` | Selected ElasticNet with test RMSE of 5.581 minutes. Generates the complete ETA report, validation scores for every logged configuration, and the ETA artifact. |
 | `python -m scripts.partB_cancel` | Saved Logistic Regression at 0.10 with test average precision of 0.3374. |
 | `python -m scripts.partB_neural` | The neural challenger had test average precision of 0.2953. |
@@ -139,11 +94,45 @@ To regenerate upstream artifacts in a separate checkout, run the modules below i
 | `python -m scripts.partD_build_index` | The stored MiniLM index used 384-dimensional embeddings for 18 policies. |
 | `python -m scripts.partD_support_assistant` | Selected the re-ranked retriever with a cosine refusal threshold of 0.25. |
 
-`python -m src.features` runs the shared ETA feature checks. The ETA modelling command is the sole writer of the ETA report.
+The three Part A commands build one report in sequence. The audit step starts it afresh. The analysis and hypothesis steps complete it. The experiment log hashes the exact training CSV bytes. Git checks out that file with CRLF to match the recorded run. Regenerating on Linux can change the byte hash because of line endings.
+
+Stage 3 fixes PyTorch to four CPU threads to reproduce the reference training run. Different hardware or library builds can still change floating-point results. It saves the best validation checkpoint as `models/cancel_mlp.pt`. Serving uses the lower-cost logistic model. The neural challenger remains available for comparison.
+
+## Part D support and fallbacks
+
+The index is stored locally in `chroma_store/`, which is intentionally excluded from Git. MiniLM and the cross-encoder are downloaded from their public model repositories if missing, then cached locally; no paid API is used.
+
+If a recommended model is not already available locally, the documented fallbacks are:
+
+- Ticket triage: deterministic category-keyword scoring, with few-shot examples used as additional text evidence.
+- Embeddings: `sentence-transformers/all-MiniLM-L6-v2`; use normalized TF-IDF vectors and cosine search if it cannot be downloaded or run.
+- Cross-encoder: `cross-encoder/ms-marco-MiniLM-L-6-v2`; retain the hybrid ranking and report no reranking if it cannot be downloaded or run.
+- Answer generation: return the retrieved policy text with its source ID.
+- Injection classifier: use a separate deterministic intent-pattern check.
+- Answer judge: use a deterministic text-overlap rubric with a score and reason.
+
+The report records which backends actually ran and why a fallback was selected.
+
+`Qwen/Qwen2.5-0.5B-Instruct` remains cache-only. The verification host lacked a usable cached Qwen model. The recorded run used all four deterministic fallbacks described above.
+
+The project author supplied eight accuracy ratings in `data/partD_human_scores.csv`. The evaluation compares those ratings with the judge only when the reviewed answer texts, sources and refusal outcomes match. The extractive fallback can return a related but irrelevant policy, and the selected cosine gate let four of eight out-of-scope questions through in the recorded evaluation.
+
+## Part E serving, monitoring and responsible AI
+
+Part E uses the existing ElasticNet artifact `models/eta_pipeline.joblib`, Logistic Regression artifact `models/cancel_pipeline.joblib` and cutoff in `models/cancel_threshold.json`. Run the following in order on a checkout containing those artifacts, `data/train.csv`, `data/test.csv` and `experiments/experiment_log.csv`.
+
+| Command | Result on the Part E verification host |
+| --- | --- |
+| `python -m scripts.partE_serving_and_responsible_ai` | Wrote the report, model cards and verification log. The checks below also run inside this command. |
+| `python -m tests.api_checks` | Six valid endpoints returned HTTP 200, invalid items returned 422, ten predictions matched within 1e-9, and the injection test was refused. |
+| `python -m mlops.pipeline_gates` | All three gates passed and exited 0. |
+| `python -m mlops.pipeline_gates --deliberate-failure` | Identified constant `items` and exited 1. |
+| `python -m tests.monitoring_simulation` | The report runner called the simulation function and recorded 200 requests with zero errors. |
+| `python -m uvicorn app.main:app --host 0.0.0.0 --port 8000` | Local server started and `GET /health` returned HTTP 200 with `{"status":"ok"}`. |
 
 ### API
 
-The interactive API form is at `http://localhost:8000/docs` after startup.
+The interactive API form is at `/docs` after startup.
 
 | Method and path | Response |
 | --- | --- |
@@ -177,6 +166,18 @@ The support endpoint takes a JSON object with a `question` string. It uses the e
 
 The API appends privacy-safe records to `logs/predictions.jsonl`. Monitoring tracks total requests, errors, the last 100 cancellation flags and request latency percentiles. The Part E runner measures baseline versus shifted input distributions, assesses fairness across five cities and calculates human-follow-up volumes. Run it after model or data changes to update the [Part E report](reports/partE_serving_and_responsible_ai.md).
 
-Docker was unavailable on the verification host. Where Docker is available, build with `docker build -t food-delivery-intelligence .`, run with `docker run --rm -p 8000:8000 food-delivery-intelligence`, and call `/health`. A container without local support resources can still serve ETA and cancellation predictions.
+The Docker client was installed, but engine access failed. Only local Uvicorn health was verified. Where Docker is available, build with `docker build -t food-delivery-intelligence .`, run with `docker run --rm -p 8000:8000 food-delivery-intelligence`, and call `/health`. A container without local support resources can still serve ETA and cancellation predictions.
 
 See the [verification log](docs/verification_log.md), [ETA model card](docs/model_card_eta.md), [cancellation model card](docs/model_card_cancel_risk.md) and [decisions and risk register](docs/decisions.md).
+
+## Local dashboard
+
+From the repository root with the existing virtual environment active:
+
+```powershell
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open the local server on port 8000 and visit `/dashboard`. It calls the same order prediction and policy support endpoints as the API and shows offline customer intelligence and historical Part E evidence. Build the Part D index first if support retrieval is unavailable. The root endpoint still returns the JSON welcome message, and `/docs` presents the API schema.
+
+Run `python -m tests.dashboard_checks` to verify the dashboard routes, report data, prediction parity and validation. In the browser, use **Load example** to test either prediction form, try a support example, and use **Menu** to navigate on a narrow screen.

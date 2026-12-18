@@ -119,4 +119,4 @@ The matrix is 91.78% sparse, so most user-restaurant ratings are unknown and few
 
 
 ## 4. Conclusion
-Customer analysis selected K=3 using the measured WCSS elbow and neighboring Dunn values. The anomaly recommendation is Z-score by primary F1. The item-based recommendation RMSE was 1.005450, compared with 1.175105 for the global-mean baseline.
+Customer analysis selected K=3 using the measured WCSS elbow and neighboring Dunn values. The highest F1 score belongs to Z-score. The item-based recommendation RMSE was 1.005450, compared with 1.175105 for the global-mean baseline.

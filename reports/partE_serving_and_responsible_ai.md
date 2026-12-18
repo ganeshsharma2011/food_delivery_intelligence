@@ -21,7 +21,7 @@ Startup loads the saved pipelines and cancellation threshold. The pipeline's fir
 
 Direct dependencies are pinned in [requirements.txt](../requirements.txt). Dependency validation exited 0 and the pinned requirement check exited 0. The image uses Python 3.12 slim, installs CPU Torch from the PyTorch CPU index and starts Uvicorn on port 8000. `python -m scripts.partD_build_index` builds the Chroma index for environments with the approved policy resources. An absent index triggers a support refusal.
 
-Docker CLI was unavailable on the verification host. Container build, CPU-only Torch and container health remain unverified. See the manual verification log for the local Uvicorn check.
+Docker CLI installed. Engine access failed. Container build and health were not tested. See the manual verification log for the local Uvicorn health check.
 
 ## 4. Release Gates
 
@@ -41,9 +41,9 @@ Each prediction POST produces a JSONL record with UTC timestamp, model version, 
 | --- | --- |
 | Total requests | 200 |
 | Total errors | 0 |
-| P50 latency (ms) | 13.7467 |
-| P95 latency (ms) | 15.5822 |
-| P99 latency (ms) | 20.1249 |
+| P50 latency (ms) | 13.9136 |
+| P95 latency (ms) | 17.6915 |
+| P99 latency (ms) | 26.2827 |
 | Recent cancellation flag share | 0.12 |
 
 The simulation sent 100 ETA and 100 cancellation requests through TestClient. Latencies use a monotonic clock and exclude startup. P99 reveals slow tail requests that average latency can conceal. The cancellation gauge uses the last 100 successful cancellation predictions in the process. Counters, latency data and the rolling window are per process.

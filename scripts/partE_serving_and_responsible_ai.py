@@ -25,10 +25,14 @@ def command(*args):
 
 def docker_status():
     if shutil.which("docker") is None:
-        return ("Docker CLI was unavailable on the verification host. Container build, CPU-only Torch "
-                "and container health remain unverified. See the manual verification log for the local Uvicorn check.")
-    return ("Docker CLI was found. Container build, CPU-only Torch and container health require a separate "
-            "Docker verification run. This script verified the local FastAPI application through TestClient.")
+        return "Docker CLI unavailable. Container build and health were not tested."
+    try:
+        result = subprocess.run(["docker", "version"], capture_output=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return "Docker engine check unavailable. Container build and health were not tested."
+    status = "Engine reachable." if result.returncode == 0 else "Engine access failed."
+    return (f"Docker CLI installed. {status} Container build and health were not tested. "
+            "See the manual verification log for the local Uvicorn health check.")
 
 
 def write_verification(checks, summary, lines, docker, drift_checks):

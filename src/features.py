@@ -43,8 +43,7 @@ This is a supervised regression problem. The model will learn from historical or
 - **Target:** `delivery_time_min`, the actual delivery time in minutes. It is not an input feature.
 - **Primary metric:** RMSE, which gives larger errors more weight.
 - **Supporting metrics:** MAE (average absolute error in minutes) and R² (explained variation).
-- **Baseline for Commit 7:** Predict the training-set average for every order, then compare its test RMSE with model RMSE. The model goal is at least a 30% reduction in test RMSE.
-- Baseline scores and model comparisons are not calculated in Commit 6.
+- **Baseline:** Predict the training-set average for every order, then compare its test RMSE with model RMSE. The model goal is at least a 30% reduction in test RMSE.
 
 ## 5. Data Used
 - `data/train.csv`: {train_rows:,} rows from the existing Part A split.

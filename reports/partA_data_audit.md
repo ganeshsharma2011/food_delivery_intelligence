@@ -1,6 +1,8 @@
-# Part A – Data Audit Report
+# Zomato Order Intelligence Platform · Part A – Data Audit Report
 
-# Part A – Data Cleaning Report
+## Cleaning Audit
+
+Missing cells are counted across `distance_km`, `prep_time_min`, `rider_load` and `weather`.
 
 | Cleaning Stage | Rows | Missing Cells |
 |---|---:|---:|
@@ -9,7 +11,10 @@
 | After text standardisation | 12,000 | 1,440 |
 | After type conversion | 12,000 | 1,440 |
 | After invalid record removal | 11,960 | 1,437 |
-
+| After outlier flagging (train, 124 flagged rows retained) | 9,568 | 1,148 |
+| After outlier flagging (test, 30 flagged rows retained) | 2,392 | 289 |
+| After imputation (train, 124 flagged rows retained) | 9,568 | 0 |
+| After imputation (test, 30 flagged rows retained) | 2,392 | 0 |
 
 ## 1. Validation Results
 - Cleaned rows: 11,960 | Duplicates: 0
@@ -104,35 +109,41 @@
 | Dimension | Defect | Affected Rows | Cleaning Step |
 | --- | --- | --- | --- |
 | Accuracy | Impossible item counts and negative distances | 40 | Step 4 |
-| Completeness | Missing values and text NA | 1432 | Steps 1-2 |
+| Completeness | Missing values and text NA | 1432 | Step 2 standardises NA, then training-only imputation fills gaps |
 | Consistency | Date formats, city spelling/case, text order values | 4574 | Steps 2-3 |
 | Timeliness | Timestamps outside 2026-01-01 to 2026-04-30 window | 0 | Step 3 / validation |
 
 # 6. Hypothesis Testing (Training Set Only)
 
 ## 6a. Weather Normality Check (Shapiro-Wilk, n=500 per group, seed=42)
-| Group | Statistic | p-value | Normal (p >= 0.05) |
-|---|---:|---:|---|
-| clear | 0.9658 | 2.1747e-09 | False |
-| rain | 0.9823 | 9.2317e-06 | False |
 
-- **Test choice:** Since normality is `False`, use **Mann-Whitney U & Kruskal-Wallis**.
+- **H0:** Delivery times in the weather group follow a normal distribution.
+- **H1:** Delivery times in the weather group depart from normality.
+- **Significance level:** 0.05 for each group.
+
+| Group | Statistic | p-value | Normality decision |
+|---|---:|---:|---|
+| clear | 0.9658 | 2.1747e-09 | Reject H0 |
+| rain | 0.9823 | 9.2317e-06 | Reject H0 |
+
+- **Test choice:** At least one group's test rejects normality, so the comparisons use **Mann–Whitney U and Kruskal–Wallis**.
 
 
 ## 6b. Clear vs Rain Delivery Time Test
 - **Test:** Mann-Whitney U test
-- **H0:** Mean delivery times are equal for clear and rain weather.
-- **H1:** Mean delivery times differ between clear and rain weather.
+- **H0:** Clear and rainy weather have the same delivery-time rank distributions.
+- **H1:** Clear and rainy weather have different delivery-time rank distributions.
 - **Statistic:** `5216525.0000` | **p-value:** `3.2699e-65` | **Significance level:** `0.05`
-- **Decision:** Reject H0: rainy weather has significantly different delivery times than clear weather, so ETA estimates must adjust upward during rain.
+- **Decision:** Reject H0. The test provides evidence that delivery-time rank distributions differ between clear and rainy weather.
+- **Observed direction:** Median delivery times in the imputed training set were 49.70 min for clear weather (n=6,759) and 55.50 min for rainy weather (n=2,053).
 
 
 ## 6c. Five-City Delivery Time Test
 - **Test:** Kruskal-Wallis test
-- **H0:** Delivery-time distributions are equal across all five cities.
-- **H1:** At least one city differs in delivery-time distribution.
+- **H0:** All five cities have the same delivery-time rank distributions.
+- **H1:** At least one city differs in its delivery-time rank distributions.
 - **Statistic:** `2.9936` | **p-value:** `5.5890e-01` | **Significance level:** `0.05`
-- **Decision:** Fail to reject H0: delivery-time distributions do not differ significantly across the five cities, meaning city-level differences are minor compared to distance and weather.
+- **Decision:** Fail to reject H0. There is insufficient evidence at α = 0.05 that delivery-time rank distributions differ across the five cities.
 
 
 ## 6d. Payment Mode vs Cancellation Independence Test

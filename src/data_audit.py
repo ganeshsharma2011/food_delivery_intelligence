@@ -16,6 +16,7 @@ if ROOT_DIR not in sys.path:  # Checks if project root is missing from import pa
 
 from src.cleaning import (  # Imports cleaning, validation, outlier, and imputation helpers
     compute_iqr_bounds,  # Computes Q1, Q3, IQR, and outlier fences from training data
+    count_missing_cells,
     flag_outliers,  # Flags order_value_inr outliers using training-only fences
     get_imputation_values,  # Learns numeric medians and weather mode from training data
     impute_train_test,  # Imputes missing values in train and test using training stats
@@ -107,9 +108,33 @@ def format_imputation_section(train_df, test_df, train_imp, test_imp):  # Builds
     return f"\n## 4. Imputation Results (Training-Only)\n- Numeric medians: {med_text}\n- Weather mode: {w_mode}\n- Missing cells before imputation: {before}\n- Missing cells after imputation: {after}\n"  # Returns section text
 
 
+def combined_cleaning_table(train_df, test_df, train_imp, test_imp):
+    _, _, table = read_cleaning_table().partition("\n")
+    heading = (
+        "## Cleaning Audit\n\n"
+        "Missing cells are counted across `distance_km`, `prep_time_min`, "
+        "`rider_load` and `weather`.\n\n"
+    )
+    table = table.strip()
+    rows = []
+    for stage, train, test in (
+        ("After outlier flagging", train_df, test_df),
+        ("After imputation", train_imp, test_imp),
+    ):
+        for split, frame in (("train", train), ("test", test)):
+            flagged = int(frame["is_value_outlier"].sum())
+            rows.append(
+                f"| {stage} ({split}, {flagged:,} flagged rows retained) "
+                f"| {len(frame):,} | {count_missing_cells(frame):,} |"
+            )
+    if not table:
+        table = "| Cleaning Stage | Rows | Missing Cells |\n|---|---:|---:|"
+    return heading + "\n".join([table, *rows]) + "\n"
+
+
 def write_audit_report(cleaned_df, train_df, test_df, train_imp, test_imp):  # Writes validation, split, outlier, and imputation results to Markdown
     os.makedirs("reports", exist_ok=True)  # Creates reports folder if it does not exist yet
-    sections = ["# Part A – Data Audit Report\n", read_cleaning_table(), format_validation_section(cleaned_df), format_split_section(cleaned_df, train_df, test_df), format_outlier_section(train_df, test_df), format_imputation_section(train_df, test_df, train_imp, test_imp)]  # Collects all sections
+    sections = ["# Zomato Order Intelligence Platform · Part A – Data Audit Report\n", combined_cleaning_table(train_df, test_df, train_imp, test_imp), format_validation_section(cleaned_df), format_split_section(cleaned_df, train_df, test_df), format_outlier_section(train_df, test_df), format_imputation_section(train_df, test_df, train_imp, test_imp)]  # Collects all sections
     with open("reports/partA_data_audit.md", "w", encoding="utf-8") as f:  # Opens audit report file for writing
         f.write("\n".join(sections))  # Saves complete audit report to disk
 

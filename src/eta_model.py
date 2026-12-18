@@ -46,7 +46,7 @@ LOG_COLUMNS = ["run_id", "model", "data_version", "params_json", "cv_rmse_mean",
 REGULARIZED_MODELS = [("Ridge", Ridge()), ("Lasso", Lasso(max_iter=10000)), ("ElasticNet", ElasticNet(max_iter=10000))]  # Lists all regularization models
 RF_SEARCH_SPACE = {"model__n_estimators": [60, 100, 140], "model__max_depth": [8, 12, 16], "model__min_samples_leaf": [2, 3, 4], "model__max_features": ["sqrt", 1.0]}  # Gives 54 distinct forest settings
 
-COMMIT7_MARKER = "## Commit 7 – ETA Prediction Modelling"  # Marks the replaceable Commit 7 report section
+COMMIT7_MARKER = "## ETA Prediction Modelling"  # Marks the replaceable Commit 7 report section
 BUSINESS_TEMPLATE = (  # Holds the ETA problem and target explanation
     """### 1. ETA Business Problem and Target
 The model estimates delivery time in minutes as a supervised regression task. The target is `delivery_time_min`; it is never an input feature.
@@ -73,19 +73,19 @@ LINEAR_TEMPLATE = (  # Holds Linear Regression results
     """### 5. Linear Regression Results
 Validation RMSE: {rmse:.3f}; MAE: {mae:.3f}; R²: {r2:.3f}; five-fold CV RMSE: {cv_mean:.3f} ± {cv_std:.3f}.
 
-### 8. Linear Model Coefficient Interpretation
+### 6. Linear Model Coefficient Interpretation
 The three largest coefficients by absolute value are listed below. Numeric coefficients describe the change per scaled feature unit; categorical coefficients compare a category with its dropped baseline.
 {coefficient_table}
 """
 )  # Ends the linear model section template
 KNN_TEMPLATE = (  # Holds KNN results
-    """### 6. KNN Results and Selected k
+    """### 7. KNN Results and Selected k
 The selected value of k is {best_k}, which had the lowest mean five-fold CV RMSE with scaled numeric features. Its validation RMSE is {rmse:.3f}, MAE is {mae:.3f}, and R² is {r2:.3f}.
 {knn_table}
 """
 )  # Ends the KNN section template
 REGULARIZATION_TEMPLATE = (  # Holds regularization results
-    """### 7. Ridge, Lasso, and ElasticNet Results
+    """### 8. Ridge, Lasso, and ElasticNet Results
 {regularization_table}
 
 ### Lasso and Ridge Coefficient Notes

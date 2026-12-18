@@ -60,8 +60,8 @@ def compute_numpy_metrics(df, cities, weathers):  # Computes delay % and 5x3 mea
 
 
 def compare_numpy_pandas(np_pct, pd_pct, np_mat, pd_mat):  # Asserts NumPy and Pandas outputs match within 1e-6 tolerance
-    np.testing.assert_allclose(np_pct, pd_pct, atol=1e-6)  # Verifies per-city delay percentages agree
-    np.testing.assert_allclose(np_mat, pd_mat, atol=1e-6)  # Verifies 5x3 mean delivery time matrix agrees
+    np.testing.assert_allclose(np_pct, pd_pct, atol=1e-6, rtol=0)  # Verifies per-city delay percentages agree
+    np.testing.assert_allclose(np_mat, pd_mat, atol=1e-6, rtol=0)  # Verifies 5x3 mean delivery time matrix agrees
     max_diff = float(max(np.max(np.abs(np_pct - pd_pct)), np.max(np.abs(np_mat - pd_mat))))  # Finds largest absolute difference
     print(f"NumPy vs Pandas agreement passed (max diff: {max_diff:.2e})")  # Prints comparison verification result
     return max_diff  # Returns maximum absolute difference
@@ -109,7 +109,7 @@ def data_quality_analysis():  # Builds the four-dimension data-quality table usi
     raw = load_orders()  # Reads raw orders.csv read-only while keeping text NA intact
     acc, comp = count_accuracy_and_completeness(raw)  # Counts accuracy and completeness defect rows
     cons, time_cnt = count_consistency_and_timeliness(raw)  # Counts consistency and timeliness defect rows
-    rows = [("Accuracy", "Impossible item counts and negative distances", acc, "Step 4"), ("Completeness", "Missing values and text NA", comp, "Steps 1-2"), ("Consistency", "Date formats, city spelling/case, text order values", cons, "Steps 2-3"), ("Timeliness", "Timestamps outside 2026-01-01 to 2026-04-30 window", time_cnt, "Step 3 / validation")]  # Defines 4-dimension rows
+    rows = [("Accuracy", "Impossible item counts and negative distances", acc, "Step 4"), ("Completeness", "Missing values and text NA", comp, "Step 2 standardises NA, then training-only imputation fills gaps"), ("Consistency", "Date formats, city spelling/case, text order values", cons, "Steps 2-3"), ("Timeliness", "Timestamps outside 2026-01-01 to 2026-04-30 window", time_cnt, "Step 3 / validation")]  # Defines 4-dimension rows
     return pd.DataFrame(rows, columns=["Dimension", "Defect", "Affected Rows", "Cleaning Step"])  # Returns quality assessment table
 
 
@@ -127,18 +127,18 @@ def format_numpy_section(np_mat, cities, weathers, max_diff):  # Formats NumPy 5
     return text + f"\n- NumPy vs Pandas max absolute difference: `{max_diff:.2e}` (within `1e-6`)\n"  # Appends verification line
 
 
-def read_audit_prefix(path):  # Reads existing Part A audit report before any prior EDA appendix
-    if not os.path.isfile(path):  # Checks if audit report already exists
-        return ""  # Returns empty text when starting a new report
-    with open(path, "r", encoding="utf-8") as f:  # Opens existing audit report safely
-        return f.read().split("\n## 5a.")[0].rstrip()  # Keeps existing cleaning, validation, split, outlier, and imputation sections
-
-
-def save_report(sections):  # Appends Part A exploratory analysis tables to reports/partA_data_audit.md
+def save_report(sections):  # Replaces only the exploratory analysis section.
     os.makedirs("reports", exist_ok=True)  # Creates reports folder if it does not exist yet
-    prefix = read_audit_prefix("reports/partA_data_audit.md")  # Preserves earlier Part A sections without overwriting
-    with open("reports/partA_data_audit.md", "w", encoding="utf-8") as f:  # Opens audit report for updating
-        f.write((prefix + "\n\n" if prefix else "") + "\n".join(sections))  # Writes preserved sections plus new EDA tables
+    path = "reports/partA_data_audit.md"
+    report = ""
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as existing:
+            report = existing.read()
+    before_hypotheses, heading, hypotheses = report.partition("\n# 6. Hypothesis Testing")
+    prefix = before_hypotheses.split("\n## 5a.", 1)[0].rstrip()
+    analysis = "\n".join(sections)
+    with open(path, "w", encoding="utf-8") as output:
+        output.write((prefix + "\n\n" if prefix else "") + analysis + heading + hypotheses)
 
 
 def build_all_sections(merged_df):  # Runs all EDA calculations and builds Markdown report sections

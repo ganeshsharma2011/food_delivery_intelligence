@@ -41,16 +41,40 @@ def weather_normality_test(df):  # Runs Shapiro-Wilk normality tests on 500 clea
 def weather_delivery_test(df, is_normal):  # Compares clear vs rain delivery times with t-test or Mann-Whitney U
     g_clear, g_rain = df.loc[df["weather"] == "clear", "delivery_time_min"], df.loc[df["weather"] == "rain", "delivery_time_min"]  # Splits weather groups
     name, (stat, p_val) = ("Independent two-sample t-test", stats.ttest_ind(g_clear, g_rain, equal_var=False)) if is_normal else ("Mann-Whitney U test", stats.mannwhitneyu(g_clear, g_rain, alternative="two-sided"))  # Picks test from normality result
-    decision = "Reject H0: rainy weather has significantly different delivery times than clear weather, so ETA estimates must adjust upward during rain." if p_val < 0.05 else "Fail to reject H0: no statistically significant delivery-time difference found between clear and rain weather."  # Writes business decision
-    return {"name": name, "h0": "Mean delivery times are equal for clear and rain weather.", "h1": "Mean delivery times differ between clear and rain weather.", "stat": float(stat), "p": float(p_val), "decision": decision}  # Returns weather test summary
+    comparison = "mean delivery times" if is_normal else "delivery-time rank distributions"
+    if p_val < 0.05:
+        decision = f"Reject H0. The test provides evidence that {comparison} differ between clear and rainy weather."
+    else:
+        decision = f"Fail to reject H0. There is insufficient evidence at α = 0.05 that {comparison} differ between clear and rainy weather."
+    descriptives = (
+        f"Median delivery times in the imputed training set were {g_clear.median():.2f} min "
+        f"for clear weather (n={len(g_clear):,}) and {g_rain.median():.2f} min "
+        f"for rainy weather (n={len(g_rain):,})."
+    )
+    return {
+        "name": name,
+        "h0": f"Clear and rainy weather have the same {comparison}.",
+        "h1": f"Clear and rainy weather have different {comparison}.",
+        "stat": float(stat), "p": float(p_val), "decision": decision,
+        "descriptives": descriptives,
+    }
 
 
 def city_delivery_test(df, is_normal):  # Compares delivery times across all five cities with ANOVA or Kruskal-Wallis
     groups = [df.loc[df["city"] == c, "delivery_time_min"] for c in sorted(df["city"].unique())]  # Collects delivery times per city
     assert len(groups) == 5 and all(len(g) > 0 for g in groups), "Missing city groups for comparison."  # Verifies all 5 cities exist
     name, (stat, p_val) = ("One-way ANOVA", stats.f_oneway(*groups)) if is_normal else ("Kruskal-Wallis test", stats.kruskal(*groups))  # Picks parametric or non-parametric test
-    decision = "Reject H0: at least one city has a significantly different delivery-time distribution, supporting city-specific delivery planning." if p_val < 0.05 else "Fail to reject H0: delivery-time distributions do not differ significantly across the five cities, meaning city-level differences are minor compared to distance and weather."  # Writes business decision
-    return {"name": name, "h0": "Delivery-time distributions are equal across all five cities.", "h1": "At least one city differs in delivery-time distribution.", "stat": float(stat), "p": float(p_val), "decision": decision}  # Returns city test summary
+    comparison = "mean delivery times" if is_normal else "delivery-time rank distributions"
+    if p_val < 0.05:
+        decision = f"Reject H0. The test provides evidence that {comparison} differ across cities."
+    else:
+        decision = f"Fail to reject H0. There is insufficient evidence at α = 0.05 that {comparison} differ across the five cities."
+    return {
+        "name": name,
+        "h0": f"All five cities have the same {comparison}.",
+        "h1": f"At least one city differs in its {comparison}.",
+        "stat": float(stat), "p": float(p_val), "decision": decision,
+    }
 
 
 def payment_cancellation_test(df):  # Tests independence between payment_mode and cancelled using chi-square
@@ -75,18 +99,36 @@ def error_interpretation():  # Returns plain-English Type I and Type II error de
     return {"type1": type1, "type2": type2}  # Returns both error definitions
 
 
-def format_normality_block(norm):  # Formats Shapiro-Wilk normality check results into Markdown
-    choice = "independent two-sample t-test & ANOVA" if norm["both_normal"] else "Mann-Whitney U & Kruskal-Wallis"  # Explains test choice from normality
-    lines = ["## 6a. Weather Normality Check (Shapiro-Wilk, n=500 per group, seed=42)", "| Group | Statistic | p-value | Normal (p >= 0.05) |", "|---|---:|---:|---|"]  # Builds table header
-    lines.append(f"| clear | {norm['clear_stat']:.4f} | {norm['clear_p']:.4e} | {norm['clear_p'] >= 0.05} |")  # Adds clear row
-    lines.append(f"| rain | {norm['rain_stat']:.4f} | {norm['rain_p']:.4e} | {norm['rain_p'] >= 0.05} |")  # Adds rain row
-    return "\n".join(lines) + f"\n\n- **Test choice:** Since normality is `{norm['both_normal']}`, use **{choice}**.\n"  # Returns Markdown section
+def format_normality_block(norm):
+    choice = "Welch's t-test and ANOVA" if norm["both_normal"] else "Mann–Whitney U and Kruskal–Wallis"
+    lines = [
+        "## 6a. Weather Normality Check (Shapiro-Wilk, n=500 per group, seed=42)",
+        "",
+        "- **H0:** Delivery times in the weather group follow a normal distribution.",
+        "- **H1:** Delivery times in the weather group depart from normality.",
+        "- **Significance level:** 0.05 for each group.",
+        "",
+        "| Group | Statistic | p-value | Normality decision |",
+        "|---|---:|---:|---|",
+    ]
+    for group in ("clear", "rain"):
+        statistic, p_value = norm[f"{group}_stat"], norm[f"{group}_p"]
+        decision = "Reject H0" if p_value < 0.05 else "Fail to reject H0"
+        lines.append(f"| {group} | {statistic:.4f} | {p_value:.4e} | {decision} |")
+    rationale = (
+        "Neither group's test rejects normality" if norm["both_normal"]
+        else "At least one group's test rejects normality"
+    )
+    lines.extend(["", f"- **Test choice:** {rationale}, so the comparisons use **{choice}**.", ""])
+    return "\n".join(lines)
 
 
 def format_test_block(title, res):  # Formats H0, H1, test name, statistic, p-value, alpha, and decision
     lines = [f"\n## {title}", f"- **Test:** {res['name']}", f"- **H0:** {res['h0']}", f"- **H1:** {res['h1']}"]  # Writes test metadata lines
     lines.append(f"- **Statistic:** `{res['stat']:.4f}` | **p-value:** `{res['p']:.4e}` | **Significance level:** `0.05`")  # Writes numeric statistics
     lines.append(f"- **Decision:** {res['decision']}")  # Writes business interpretation
+    if "descriptives" in res:
+        lines.append(f"- **Observed direction:** {res['descriptives']}")
     return "\n".join(lines) + "\n"  # Returns formatted Markdown block
 
 

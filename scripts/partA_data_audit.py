@@ -14,15 +14,14 @@ if ROOT_DIR not in sys.path:  # Checks if repository root is missing from import
 
 from src.cleaning import (  # Reuses existing cleaning and outlier functions from src/cleaning.py
     clean_orders,  # Runs the four ordered data-cleaning steps
-    flag_outliers,  # Learns IQR outlier fences from training data and flags both splits
     load_orders,  # Loads raw orders.csv while keeping text NA intact
     log_cleaning_step,  # Records row and missing counts after each cleaning step
     save_outputs,  # Saves cleaned orders CSV and cleaning audit report
 )  # Ends imports from src.cleaning
 from src.data_audit import (  # Reuses validation, split, and save functions from src/data_audit.py
-    save_datasets,  # Saves train.csv and test.csv with outlier flags intact
-    split_data,  # Performs the stratified 80:20 train-test split with seed 42
+    run_split_and_prepare,
     validate_data,  # Runs all pre-split data quality assertions
+    write_audit_report,
 )  # Ends imports from src.data_audit
 
 
@@ -34,14 +33,6 @@ def run_cleaning_step():  # Loads raw orders, runs cleaning, and saves orders_cl
     return cleaned_df  # Returns cleaned DataFrame for validation and splitting
 
 
-def run_split_and_flag(cleaned_df):  # Validates cleaned data, splits 80:20, and flags outliers
-    validate_data(cleaned_df)  # Confirms all Part A data quality assertions pass
-    train_df, test_df = split_data(cleaned_df)  # Splits 80:20 with seed 42 stratified on cancelled
-    train_df, test_df = flag_outliers(train_df, test_df)  # Computes fences on train only and flags both sets
-    save_datasets(train_df, test_df)  # Saves data/train.csv and data/test.csv before imputation
-    return train_df, test_df  # Returns flagged training and testing DataFrames
-
-
 def print_completion_summary(cleaned_df, train_df, test_df):  # Displays final row, outlier, and completion summary
     print(f"Cleaned rows: {len(cleaned_df)}")  # Prints total cleaned order count
     print(f"Train rows: {len(train_df)} | Test rows: {len(test_df)}")  # Prints 80:20 split row counts
@@ -51,7 +42,9 @@ def print_completion_summary(cleaned_df, train_df, test_df):  # Displays final r
 
 def main():  # Coordinates Step 1 through Step 6 of Part A data preparation
     cleaned_df = run_cleaning_step()  # Step 1: loads, cleans, and saves cleaned orders
-    train_df, test_df = run_split_and_flag(cleaned_df)  # Steps 2-5: validates, splits, flags outliers, saves splits
+    validate_data(cleaned_df)
+    train_df, test_df, train_imp, test_imp = run_split_and_prepare(cleaned_df)
+    write_audit_report(cleaned_df, train_df, test_df, train_imp, test_imp)
     print_completion_summary(cleaned_df, train_df, test_df)  # Step 6: displays final summary counts
 
 

@@ -13,8 +13,7 @@ This is a supervised regression problem. The model will learn from historical or
 - **Target:** `delivery_time_min`, the actual delivery time in minutes. It is not an input feature.
 - **Primary metric:** RMSE, which gives larger errors more weight.
 - **Supporting metrics:** MAE (average absolute error in minutes) and R² (explained variation).
-- **Baseline for Commit 7:** Predict the training-set average for every order, then compare its test RMSE with model RMSE. The model goal is at least a 30% reduction in test RMSE.
-- Baseline scores and model comparisons are not calculated in Commit 6.
+- **Baseline:** Predict the training-set average for every order, then compare its test RMSE with model RMSE. The model goal is at least a 30% reduction in test RMSE.
 
 ## 5. Data Used
 - `data/train.csv`: 9,568 rows from the existing Part A split.
@@ -77,7 +76,7 @@ The feature checks run against the existing training and test data. A check is m
 ## 9. Summary
 The modelling sections below use these shared features for training and evaluation.
 
-## Commit 7 – ETA Prediction Modelling
+## ETA Prediction Modelling
 
 ### 1. ETA Business Problem and Target
 The model estimates delivery time in minutes as a supervised regression task. The target is `delivery_time_min`; it is never an input feature.
@@ -100,7 +99,7 @@ The baseline predicts the development-training mean (53.877 minutes) for every E
 ### 5. Linear Regression Results
 Validation RMSE: 5.423; MAE: 4.077; R²: 0.856; five-fold CV RMSE: 5.426 ± 0.178.
 
-### 8. Linear Model Coefficient Interpretation
+### 6. Linear Model Coefficient Interpretation
 The three largest coefficients by absolute value are listed below. Numeric coefficients describe the change per scaled feature unit; categorical coefficients compare a category with its dropped baseline.
 | Feature | Coefficient | Interpretation |
 |---|---:|---|
@@ -109,7 +108,7 @@ The three largest coefficients by absolute value are listed below. Numeric coeff
 | `cat__weather_rain` | 6.1432 | Difference from `clear`, the dropped baseline for `weather`. |
 
 
-### 6. KNN Results and Selected k
+### 7. KNN Results and Selected k
 The selected value of k is 11, which had the lowest mean five-fold CV RMSE with scaled numeric features. Its validation RMSE is 7.277, MAE is 5.605, and R² is 0.741.
 | K | Mean CV RMSE |
 |---:|---:|
@@ -130,7 +129,7 @@ The selected value of k is 11, which had the lowest mean five-fold CV RMSE with 
 | 31 | 7.567 |
 
 
-### 7. Ridge, Lasso, and ElasticNet Results
+### 8. Ridge, Lasso, and ElasticNet Results
 | Model | Best Penalty | CV RMSE | Validation RMSE | Validation MAE | Validation R² |
 |---|---:|---:|---:|---:|---:|
 | Ridge | {'alpha': 1} | 5.426 ± 0.178 | 5.423 | 4.076 | 0.856 |
@@ -185,7 +184,7 @@ Parameters: `{"colsample_bytree": 0.8, "learning_rate": 0.05, "max_depth": 5, "n
 
 ### 13. Grid Search and Randomized Search
 Exhaustive Ridge GridSearchCV: 8 configurations; best parameters `{'model__alpha': 1}`; best mean CV RMSE 5.426.
-Random Forest RandomizedSearchCV: 20 distinct configurations; best parameters `{'model__max_depth': 12, 'model__max_features': 1.0, 'model__min_samples_leaf': 3, 'model__n_estimators': 140}`; best mean CV RMSE 5.930.
+Random Forest RandomizedSearchCV: 20 distinct configurations; best parameters `{'model__n_estimators': 140, 'model__min_samples_leaf': 3, 'model__max_features': 1.0, 'model__max_depth': 12}`; best mean CV RMSE 5.930.
 Both searches used only the 80% development data and the shared shuffled five-fold cross-validation.
 
 
@@ -247,11 +246,6 @@ Show a wider ETA window for the segments with larger errors, especially when dis
 ### Saved Model Pipeline
 File: `models/eta_pipeline.joblib`. Size: 3,397 bytes (limit 25 MB). SHA-256: `2a1dee42edfd10018ab81078994a106881178c8925c52780b6f3f3d04a74d395`.
 
-During the audit, the existing artifact loaded successfully and matched a fresh in-memory refit on its first five test predictions (maximum absolute difference 0 min). The fresh refit also matched its own reload from a temporary joblib file on those rows (maximum absolute difference 0 min). The existing artifact was preserved.
+Five test predictions matched before serialization and after reload (maximum absolute difference 0 min).
 
 Joblib files can execute code when loaded. Load model files only from trusted sources.
-
-
-### Audit reproduction evidence
-
-The audit retained the existing five-fold CV results and refit all 70 configurations with previously missing validation scores, plus the eight family winners needed to reproduce validation diagnostics. Each fit used the original development rows. The independently refit ElasticNet winner reproduced the FINAL pre-refit validation RMSE and the preserved artifact supplied the reported test predictions.

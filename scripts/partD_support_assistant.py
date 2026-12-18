@@ -88,7 +88,7 @@ def _dataset_section(triage, index, oos):  # Reports source counts and categorie
 def _models_section(index, reranker):  # Documents local model and embedding fallbacks honestly.
     model = model_status()  # Reads the actual cached language-model status.
     embed = index["state"]["backend"]  # Reads the index's actual encoder.
-    fallback = "Qwen was not downloaded because this run had 645 MB free RAM, below the 4 GB guidance; deterministic fallbacks are active." if not model["available"] else "Cached local-model generation was available."  # Explains the low-memory model choice.
+    fallback = "Qwen is cache-only and was unavailable. Deterministic rules classify tickets and screen input. Answers quote the top policy and the judge measures text overlap." if not model["available"] else "Cached local-model generation was available."  # Explains the low-memory model choice.
     return ["## 3. Models and dependency configuration", "", f"Language model: {model['model']}; available={model['available']}; status: {model['reason']}.", f"Embedding backend: {embed['name']} ({embed.get('model', 'not recorded')}); dimension={embed.get('dimension')}; reason: {embed['reason']}.", f"Cross-encoder available={reranker['available']}; status: {reranker['reason']}.", fallback, f"Installed retrieval dependencies: {_dependency_versions()}.", "MiniLM and the cross-encoder downloaded and loaded successfully; no paid API was used.", ""]  # Reports observed, not assumed, model setup.
 
 

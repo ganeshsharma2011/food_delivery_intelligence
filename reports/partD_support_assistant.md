@@ -14,7 +14,7 @@ Policies: 18 unique IDs; golden questions: 16; out-of-scope questions: 8 (4 near
 Language model: Qwen/Qwen2.5-0.5B-Instruct; available=False; status: Local Qwen unavailable (OSError); deterministic fallback active.
 Embedding backend: minilm (sentence-transformers/all-MiniLM-L6-v2); dimension=384; reason: MiniLM sentence embeddings loaded successfully.
 Cross-encoder available=True; status: Cross-encoder loaded successfully.
-Qwen was not downloaded because this run had 645 MB free RAM, below the 4 GB guidance; deterministic fallbacks are active.
+Qwen is cache-only and was unavailable. Deterministic rules classify tickets and screen input. Answers quote the top policy and the judge measures text overlap.
 Installed retrieval dependencies: chromadb 1.5.9, rank-bm25 0.2.2, langchain-text-splitters 1.2.0, sentence-transformers 6.3.0.
 MiniLM and the cross-encoder downloaded and loaded successfully; no paid API was used.
 

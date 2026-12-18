@@ -1,0 +1,2 @@
+# Match the byte-level SHA-256 recorded by the Windows training run.
+data/train.csv text eol=crlf

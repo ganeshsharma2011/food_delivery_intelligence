@@ -88,7 +88,7 @@ def clean_orders(df, logs=None):  # Runs the four data cleaning steps in exact o
 
 
 def build_report_lines(logs):  # Formats logged cleaning counts into a Markdown table
-    header = ["# Part A – Data Cleaning Report\n", "| Cleaning Stage | Rows | Missing Cells |", "|---|---:|---:|"]  # Creates report title and table header
+    header = ["# Zomato Order Intelligence Platform · Part A – Data Cleaning Report\n", "| Cleaning Stage | Rows | Missing Cells |", "|---|---:|---:|"]  # Creates report title and table header
     rows = [f"| {stage} | {count:,} | {missing:,} |" for stage, count, missing in logs]  # Converts each step record into a Markdown row
     return "\n".join(header + rows) + "\n"  # Joins all lines into one formatted Markdown string
 
@@ -103,6 +103,49 @@ def save_outputs(cleaned_df, logs):  # Saves the cleaned dataset CSV and the cle
     cleaned_df.to_csv("data/orders_cleaned.csv", index=False)  # Saves cleaned orders without changing raw data
     save_cleaning_report(logs)  # Writes the step-by-step audit report to disk
     print("Saved data/orders_cleaned.csv and reports/partA_data_cleaning_report.md")  # Prints a clear completion message
+
+
+def compute_iqr_bounds(series):  # Computes Q1, Q3, IQR, and outlier fences from training values
+    q1, q3 = float(series.quantile(0.25)), float(series.quantile(0.75))  # Gets 25th and 75th percentiles from series
+    iqr = q3 - q1  # Computes interquartile range as Q3 minus Q1
+    return q1, q3, iqr, q1 - 1.5 * iqr, q3 + 1.5 * iqr  # Returns quartiles, IQR, lower fence, and upper fence
+
+
+def apply_outlier_flag(df, low, high):  # Adds binary outlier flag column using fixed fences
+    out = df.copy()  # Makes a copy so the input data frame stays unchanged
+    mask = (out["order_value_inr"] < low) | (out["order_value_inr"] > high)  # Checks order values outside fences
+    out["is_value_outlier"] = mask.astype(int)  # Stores 1 for outliers and 0 for normal orders
+    return out  # Returns the data frame with the new flag column
+
+
+def flag_outliers(train, test):  # Flags order_value_inr outliers using training-only IQR fences
+    _, _, _, low, high = compute_iqr_bounds(train["order_value_inr"])  # Learns outlier fences from training data only
+    train_out = apply_outlier_flag(train, low, high)  # Adds outlier flag column to training data
+    test_out = apply_outlier_flag(test, low, high)  # Applies the same training fences to testing data
+    print(f"Outliers flagged - train: {int(train_out['is_value_outlier'].sum())}, test: {int(test_out['is_value_outlier'].sum())}")  # Prints flagged counts
+    return train_out, test_out  # Returns both flagged data frames without dropping any rows
+
+
+def get_imputation_values(train):  # Computes numeric medians and weather mode from training data only
+    num_cols = train.select_dtypes(include="number").columns  # Selects all numeric columns in training data
+    medians = train[num_cols].median()  # Computes median of each numeric column from training data
+    weather_mode = train["weather"].mode()[0]  # Finds most common weather category in training data
+    return medians, weather_mode  # Returns training-derived medians and weather mode
+
+
+def apply_imputation(df, medians, weather_mode):  # Fills missing numeric and weather cells using learned values
+    out = df.copy()  # Makes a copy so the un-imputed data frame stays unchanged
+    out[medians.index] = out[medians.index].fillna(medians)  # Fills missing numeric cells with training medians
+    out["weather"] = out["weather"].fillna(weather_mode)  # Fills missing weather cells with training mode
+    return out  # Returns the data frame with zero missing values
+
+
+def impute_train_test(train, test):  # Imputes train and test missing values using training stats only
+    medians, weather_mode = get_imputation_values(train)  # Learns medians and mode from training data only
+    train_imp = apply_imputation(train, medians, weather_mode)  # Applies training imputation values to train data
+    test_imp = apply_imputation(test, medians, weather_mode)  # Applies the same training values to test data
+    assert train_imp.isna().sum().sum() == 0 and test_imp.isna().sum().sum() == 0, "Missing values remain!"  # Ensures zero missing values
+    return train_imp, test_imp  # Returns both fully imputed data frames
 
 
 def main():  # Runs loading, cleaning, validation, and saving end to end

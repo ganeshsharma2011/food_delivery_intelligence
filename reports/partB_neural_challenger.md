@@ -1,6 +1,6 @@
 # Zomato Order Intelligence Platform · Part B – Neural Network Challenger
 
-The existing Part A train/test split, fitted Stage 2 preprocessing, and Stage 2 threshold were reused. The test data did not take part in training or threshold selection.
+The network uses the Part A split and the frozen Stage 2 transformations and threshold. The internal validation rows contributed to the Stage 2 preprocessing fit, so validation measures early stopping with those transformations fixed. The test data did not take part in training or threshold selection.
 
 ## Training and validation
 

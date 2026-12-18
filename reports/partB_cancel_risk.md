@@ -3,7 +3,7 @@
 ## 1. Framing and imbalance diagnostics
 The positive class is `cancelled=1`. Training has 626 cancellations and 8,942 completed orders. Test has 157 cancellations and 2,235 completed orders.
 
-The never-cancelled dummy classifier accuracy is 0.9344. The no-skill PR-AUC is the positive rate of 0.0654. Accuracy hides missed cancellations, and ROC-AUC can look strong while giving little information about the rare positive class. PR-AUC directly measures precision and recall for cancellations.
+The never-cancelled dummy classifier accuracy is 0.9344. The no-skill PR-AUC is the positive rate of 0.0654. Accuracy hides missed cancellations, and ROC-AUC can look strong while giving little information about the rare positive class. We report average precision as PR-AUC. It summarises precision across recall levels, giving greater weight to thresholds that recover more cancellations.
 
 ## 2. Leakage audit with evidence
 | Model | Features | Test ROC-AUC |
@@ -11,7 +11,7 @@ The never-cancelled dummy classifier accuracy is 0.9344. The no-skill PR-AUC is 
 | Logistic Regression with leakage | Includes `refund_issued` and `delivery_time_min` | 0.9979 |
 | Leak-free Logistic Regression | Order-time features only | 0.8054 |
 
-The diagnostic logistic fits were rerun on the original split. The leaky fit was evaluated in memory and discarded. The difference is 0.1925. Refund and delivery duration are post-order outcomes and must not be available to an order-time model. `prep_time_min` is excluded under the Stage 1 availability decision, while `rider_load` is retained as an order-time field to verify in production.
+The difference is 0.1925. Refund and delivery duration are post-order outcomes and must not be available to an order-time model. `prep_time_min` is excluded under the Stage 1 availability decision, while `rider_load` is retained as an order-time field to verify in production.
 
 | Column | Decision | Reason |
 |---|---|---|
@@ -110,7 +110,7 @@ Pruned tree rules (depth at most 4):
 ```
 
 ## 6. Threshold tuning
-Out-of-fold probabilities on training rows select the threshold. The sweep covers 0.05 through 0.95 in steps of 0.01. The audit repeated the five-fold out-of-fold run for the selected logistic model and checked all 91 cutoffs.
+Out-of-fold probabilities on training rows select the threshold. The sweep covers 0.05 through 0.95 in steps of 0.01.
 
 | Threshold | TN | FP | FN | TP | Cost per 1,000 | Precision | Recall |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -161,6 +161,7 @@ The diagnostic XGBoost model supplies the global importance and raw-margin expla
 | Test index 2315 | 0.9453 | -0.00047 | 2.84942 | 2.84942 | 1.67e-06 | num__distance_km:+0.95269, cat__weather_heavy_rain:+0.75729, cat__payment_mode_cod:+0.48821 | 0.7376 | 1 | The order’s distance km raised the tree model’s estimated cancellation risk more than any other feature. |
 | Test index 921 | 0.2558 | -0.00047 | -1.06767 | -1.06767 | 1.19e-07 | cat__payment_mode_cod:-0.35458, num__rider_load:-0.23165, num__order_value_inr:-0.15532 | 0.0289 | 0 | The order’s payment mode cod lowered the tree model’s estimated cancellation risk more than any other feature. |
 | Test index 1431 | 0.0043 | -0.00047 | -5.44853 | -5.44853 | 9.54e-07 | num__rider_load:-1.35278, num__avg_prep_min:-1.09670, num__promo_used:-0.90277 | 0.0062 | 0 | The order’s rider load lowered the tree model’s estimated cancellation risk more than any other feature. |
+
 
 ## 8. Saved artifacts
 Pipeline: `models/cancel_pipeline.joblib`; size: 3531 bytes (0.003 MB); SHA-256: `7ac33cd48dcfc4cfa15ce1b9e8270517edbce37654f14923bb338302b911c630`.

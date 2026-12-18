@@ -8,7 +8,6 @@
 import hashlib  # Measures the saved pipeline file.
 import json  # Saves the chosen threshold as JSON.
 import os  # Builds paths from the repository root.
-import shutil  # Copies canonical artifacts to blueprint-compatible alias paths.
 import sys  # Allows direct module execution.
 
 import joblib  # Saves and reloads the fitted pipeline.
@@ -41,9 +40,6 @@ RESTAURANTS_PATH = os.path.join(ROOT_DIR, "data", "restaurants.csv")  # Supplies
 MODEL_PATH = os.path.join(ROOT_DIR, "models", "cancel_pipeline.joblib")  # Saves the canonical pipeline.
 THRESHOLD_PATH = os.path.join(ROOT_DIR, "models", "cancel_threshold.json")  # Saves the canonical threshold.
 REPORT_PATH = os.path.join(ROOT_DIR, "reports", "partB_cancel_risk.md")  # Saves the canonical report.
-LEGACY_REPORT_PATH = os.path.join(ROOT_DIR, "reports", "cancellation_model_results.md")  # Keeps the blueprint alias.
-LEGACY_MODEL_PATH = os.path.join(ROOT_DIR, "models", "cancellation_pipeline.joblib")  # Keeps the blueprint alias.
-LEGACY_THRESHOLD_PATH = os.path.join(ROOT_DIR, "models", "cancellation_threshold.json")  # Keeps the blueprint alias.
 RANDOM_SEED = 42  # Keeps every supported operation reproducible.
 FALSE_NEGATIVE_COST = 120  # Costs an undetected cancellation.
 FALSE_POSITIVE_COST = 15  # Costs an unnecessary confirmation.
@@ -214,6 +210,7 @@ def root_gini(train_df):  # Calculates and verifies the root Gini impurity.
     tree = DecisionTreeClassifier(criterion="gini", random_state=RANDOM_SEED).fit(train_df[["rider_load"]].fillna(0), train_df["cancelled"])  # Fits a simple reference tree.
     library_value = float(tree.tree_.impurity[0])  # Reads the library root impurity.
     assert abs(hand_value - library_value) <= 1e-9  # Verifies the hand calculation.
+    print(f"Root Gini verified: hand={hand_value:.12f}, tree={library_value:.12f}")
     return hand_value, library_value  # Returns both values.
 
 
@@ -251,12 +248,10 @@ def sha256_file(path):  # Hashes a saved file.
 def save_artifacts(pipeline, threshold):  # Saves the pipeline and threshold.
     os.makedirs(os.path.dirname(MODEL_PATH), exist_ok=True)  # Creates the model folder.
     joblib.dump(pipeline, MODEL_PATH, compress=3)  # Saves the complete pipeline.
-    shutil.copy2(MODEL_PATH, LEGACY_MODEL_PATH)  # Keeps the blueprint-compatible model path.
     values = {"threshold": threshold, "false_negative_cost_inr": FALSE_NEGATIVE_COST,
               "false_positive_cost_inr": FALSE_POSITIVE_COST}  # Defines saved threshold settings.
     with open(THRESHOLD_PATH, "w", encoding="utf-8") as file:  # Opens the threshold file.
         json.dump(values, file, indent=2)  # Writes readable JSON.
-    shutil.copy2(THRESHOLD_PATH, LEGACY_THRESHOLD_PATH)  # Keeps the blueprint-compatible threshold path.
     loaded = joblib.load(MODEL_PATH)  # Reloads the trusted saved pipeline.
     saved_threshold = json.load(open(THRESHOLD_PATH, "r", encoding="utf-8"))  # Reloads the threshold.
     assert saved_threshold["threshold"] == threshold  # Checks threshold consistency.
@@ -287,6 +282,7 @@ def shap_tree_explanation(pipeline, train_df, test_df, test_probabilities, freq_
         reconstructed = float(base + values[index].sum())
         error = abs(reconstructed - float(margins[index]))
         assert error <= 1e-4, f"SHAP raw-margin additivity error for test index {index}: {error}"
+        print(f"SHAP test index {index}: raw-margin error={error:.3g}")
         contributions = ", ".join(f"{names[position]}:{values[index][position]:+.5f}" for position in top)  # Formats top signs.
         driver = top[0]
         direction = "raised" if values[index][driver] > 0 else "lowered"
@@ -379,7 +375,7 @@ def report_text(state):  # Formats the complete Stage 2 report.
 ## 1. Framing and imbalance diagnostics
 The positive class is `cancelled=1`. Training has {counts.get(1, 0):,} cancellations and {counts.get(0, 0):,} completed orders. Test has {test_counts.get(1, 0):,} cancellations and {test_counts.get(0, 0):,} completed orders.
 
-The never-cancelled dummy classifier accuracy is {dummy_accuracy:.4f}. The no-skill PR-AUC is the positive rate of {positive_rate:.4f}. Accuracy hides missed cancellations, and ROC-AUC can look strong while giving little information about the rare positive class. PR-AUC directly measures precision and recall for cancellations.
+The never-cancelled dummy classifier accuracy is {dummy_accuracy:.4f}. The no-skill PR-AUC is the positive rate of {positive_rate:.4f}. Accuracy hides missed cancellations, and ROC-AUC can look strong while giving little information about the rare positive class. We report average precision as PR-AUC. It summarises precision across recall levels, giving greater weight to thresholds that recover more cancellations.
 
 ## 2. Leakage audit with evidence
 | Model | Features | Test ROC-AUC |
@@ -471,6 +467,7 @@ def run_cancellation_workflow():  # Runs the complete canonical Stage 2 workflow
     assert abs(hand_precision - precision_score(test_df["cancelled"], logistic["default"]["prediction"])) <= 1e-12  # Checks hand precision.
     assert abs(hand_recall - recall_score(test_df["cancelled"], logistic["default"]["prediction"])) <= 1e-12  # Checks hand recall.
     assert abs(hand_f1 - f1_score(test_df["cancelled"], logistic["default"]["prediction"])) <= 1e-12  # Checks hand F1.
+    print(f"Verified hand calculations: precision={hand_precision:.4f}, recall={hand_recall:.4f}, F1={hand_f1:.4f}")
     comparison = compare_five_approaches(train_df, freq_counts)  # Runs the five required CV approaches.
     best = choose_best_approach(comparison)  # Applies mean PR-AUC model selection.
     cv = make_cv()  # Rebuilds the common fold object.
@@ -495,7 +492,6 @@ def run_cancellation_workflow():  # Runs the complete canonical Stage 2 workflow
     os.makedirs(os.path.dirname(REPORT_PATH), exist_ok=True)  # Creates the report folder.
     with open(REPORT_PATH, "w", encoding="utf-8") as file:  # Opens the canonical report.
         file.write(report_text(state))  # Writes measured results.
-    shutil.copy2(REPORT_PATH, LEGACY_REPORT_PATH)  # Keeps the blueprint-compatible report copy.
     print(f"Selected {best['name']} at threshold {selected['threshold']:.2f}")  # Prints the chosen model.
     print(f"Test cost per 1,000: INR {chosen_test['cost']:.2f}")  # Prints the chosen cost.
     print(f"Saved {MODEL_PATH}")  # Prints the saved pipeline path.

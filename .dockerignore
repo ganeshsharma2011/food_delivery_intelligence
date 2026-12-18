@@ -12,3 +12,9 @@ logs
 **/*.tmp
 **/*.temp
 
+# Local notes, commit helper and Part A intermediates
+project_problem.md
+status_file.md
+git_commit.py
+data/orders_cleaned.csv
+reports/partA_data_cleaning_report.md
