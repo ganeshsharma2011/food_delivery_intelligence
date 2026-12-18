@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zomato Order Intelligence Platform</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/dashboard/assets/dashboard.css">
+  <script src="/dashboard/assets/dashboard.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-risk" viewBox="0 0 24 24"><path d="M12 3 3 20h18L12 3zM12 10v4m0 3h.01"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m2-15a3 3 0 0 1 0 6m4 9v-2a5 5 0 0 0-4-5"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11a8 8 0 0 1-8 8H5l-3 2v-9a8 8 0 0 1 8-8h3a8 8 0 0 1 8 7Z"/><path d="M7 10h9m-9 4h6"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-7 4 14 3-7h5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-mark"><svg><use href="#i-pulse"/></svg></span><span>Order Intelligence<small>Academic capstone</small></span></a>
+    <button id="menu" class="secondary menu" aria-controls="navigation" aria-expanded="false">Menu</button>
+    <nav id="navigation" aria-label="Dashboard sections">
+      <a href="#overview"><svg><use href="#i-grid"/></svg>Overview</a>
+      <a href="#eta"><svg><use href="#i-clock"/></svg>Delivery ETA</a>
+      <a href="#cancellation"><svg><use href="#i-risk"/></svg>Cancellation Risk</a>
+      <a href="#customers"><svg><use href="#i-users"/></svg>Customer Intelligence</a>
+      <a href="#support"><svg><use href="#i-chat"/></svg>Support Assistant</a>
+      <a href="#monitoring"><svg><use href="#i-pulse"/></svg>Monitoring and Responsible AI</a>
+    </nav>
+    <div class="sidebar-note">Independent academic project<br>Unaffiliated with Zomato</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <strong>Zomato Order Intelligence Platform</strong>
+      <div class="header-tools"><span id="health" class="health" role="status">Checking API</span><a href="/docs" class="docs-link">API documentation ↗</a></div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section id="overview" class="view" aria-labelledby="overview-title">
+        <div class="hero">
+          <span class="hero-label">Academic Capstone</span>
+          <h1 id="overview-title">Order intelligence dashboard</h1>
+          <p>Estimate delivery times, assess cancellation risk and find the policy behind a support question.</p>
+          <div class="actions"><a class="primary" href="#eta">Estimate delivery time <svg><use href="#i-arrow"/></svg></a><a class="secondary" href="#customers">Explore customer results</a></div>
+        </div>
+        <div class="section-head"><div><h2>Model performance</h2><p>Held-out synthetic orders from Parts B and E.</p></div><span class="tag">Offline evaluation</span></div>
+        <div id="metrics" class="metric-grid" aria-live="polite"></div>
+        <div class="overview-grid">
+          <div class="card"><h2>Tools and analysis</h2><div class="feature-links">
+            <a href="#cancellation"><svg><use href="#i-risk"/></svg><span><strong>Cancellation risk</strong><small>Get an estimated probability and an operational flag.</small></span><svg><use href="#i-arrow"/></svg></a>
+            <a href="#support"><svg><use href="#i-chat"/></svg><span><strong>Support assistant</strong><small>Ask about refunds, delivery or payments.</small></span><svg><use href="#i-arrow"/></svg></a>
+            <a href="#monitoring"><svg><use href="#i-pulse"/></svg><span><strong>Monitoring and Responsible AI</strong><small>Inspect release gates, drift and city-level fairness.</small></span><svg><use href="#i-arrow"/></svg></a>
+          </div></div>
+          <div class="card"><h2>Served models</h2><p>Current metadata from the API.</p><div id="model-info" aria-live="polite">Loading model metadata…</div></div>
+        </div>
+      </section>
+      <section id="eta" class="view" hidden>
+        <div class="section-head"><div><h1>Delivery ETA</h1><p>Estimate delivery time using order details available at prediction time.</p></div></div>
+        <div class="form-layout"><div class="card" data-order="eta"></div><div class="card result" id="eta-result" role="status">Submit an order to see its estimated delivery time.</div></div>
+      </section>
+      <section id="cancellation" class="view" hidden>
+        <div class="section-head"><div><h1>Cancellation risk</h1><p>A flagged order may warrant follow-up. The probability is a risk estimate.</p></div></div>
+        <div class="form-layout"><div class="card" data-order="cancellation"></div><div class="card result" id="cancellation-result" role="status">Submit an order to see its probability and operational flag.</div></div>
+      </section>
+      <section id="customers" class="view" hidden>
+        <div class="section-head"><div><h1>Customer intelligence</h1><p>Part C results from the synthetic capstone evaluation.</p></div><span class="tag">Offline analysis</span></div>
+        <div id="customer-results" class="stack"></div>
+      </section>
+      <section id="support" class="view" hidden>
+        <div class="section-head"><div><h1>Support assistant</h1><p>Ask a policy question. Avoid entering personal or payment details.</p></div></div>
+        <div class="support-layout">
+          <div class="card"><h2>Policy conversation</h2><div id="chat" class="chat" role="log" aria-label="Policy conversation"></div>
+            <form id="support-form"><label for="question">Your question</label><textarea id="question" name="question" rows="3" maxlength="2000" required placeholder="How long does a refund take?"></textarea><div class="actions"><button class="primary" type="submit">Send question</button><span id="support-status" role="status"></span></div></form>
+          </div>
+          <div class="card examples"><h2>Example questions</h2><button type="button" class="secondary" data-question="What is the refund timeline for an order cancelled before acceptance?">Refund timeline</button><button type="button" class="secondary" data-question="My food came 40 minutes later than promised, do I get anything?">Late delivery credit</button><button type="button" class="secondary" data-question="UPI debited my bank but there is no order in the app">UPI payment reversal</button><p>The fallback can return an irrelevant policy. Some unsupported questions can pass the refusal threshold. Check the cited policy before acting.</p></div>
+        </div>
+      </section>
+      <section id="monitoring" class="view" hidden>
+        <div class="section-head"><div><h1>Monitoring and Responsible AI</h1><p>Part E release evidence, historical simulation results and oversight policy.</p></div><span class="tag">Recorded evidence</span></div>
+        <div id="operations-results" class="stack"></div>
+      </section>
+      <noscript><p>Enable JavaScript to use the dashboard. The API is available at <a href="/docs">API documentation</a>.</p></noscript>
+    </main>
+    <footer>Zomato Order Intelligence Platform: Delivery-Time, Cancellation-Risk and Support-Assistant System</footer>
+  </div>
+</body>
+</html>
